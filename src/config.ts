@@ -9,12 +9,20 @@ export interface Config {
   policy: Policy;
   /** Extra scopes active on this machine, e.g. ["project:memplane"]. */
   scopes: string[];
+  /** `[projects.<slug>]`: where each project lives and its normalized git remote. */
+  projects: Record<string, { path?: string; remote?: string }>;
 }
 
 export const DEFAULT_CONFIG_TOML = `# memplane configuration. See spec/SPEC.md.
 
 # Scopes active on this machine besides "global", e.g. ["project:memplane"].
 scopes = []
+
+# Projects: facts with scope project:<slug> go to that project's personal files (Claude Code CLAUDE.local.md,
+# Cursor .cursor/rules/memplane.mdc), never to user-level files. Add with: memplane project add <slug> [path]
+# [projects.myapi]
+# path = "~/code/myapi"
+# remote = "github.com/you/myapi"
 
 [policy]
 # Trust levels accepted without review. "external" is always quarantined.
@@ -82,6 +90,17 @@ export function parseConfig(toml: string, home: string): Config {
       quarantine,
     },
     scopes: Array.isArray(raw.scopes) ? (raw.scopes as string[]) : [],
+    projects: Object.fromEntries(
+      Object.entries((raw.projects ?? {}) as Record<string, Record<string, unknown>>)
+        .filter(([slug, p]) => /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(slug) && p && typeof p === "object")
+        .map(([slug, p]) => [
+          slug,
+          {
+            path: typeof p.path === "string" ? p.path.replace(/^~(?=[/\\]|$)/, home) : undefined,
+            remote: typeof p.remote === "string" ? p.remote : undefined,
+          },
+        ]),
+    ),
   };
 }
 

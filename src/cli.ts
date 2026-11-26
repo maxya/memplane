@@ -10,6 +10,7 @@ import { openIndex } from "./index/build.js";
 import { serve } from "./mcp/server.js";
 import { exportMem, importMem } from "./mem.js";
 import { defaultCtx, paths } from "./paths.js";
+import { projectAdd, scopeForDir } from "./projects.js";
 import { addFact, forget, init, isInitialized, listInbox, loadCandidates, resolveInbox, why } from "./store.js";
 import { purgeFact } from "./sync/purge.js";
 import { runSync } from "./sync/run.js";
@@ -39,7 +40,14 @@ program
   .option("-s, --scope <scope>", "global | project:<slug> | agent:<name>", "global")
   .option("-p, --priority <p>", "pin | high | normal | low", "normal")
   .option("-t, --tags <tags>", "comma-separated tags")
-  .action((words: string[], o: { file: string; scope: string; priority: Priority; tags?: string }) => {
+  .option("--here", "scope the fact to the project of the current directory (see `memplane project add`)")
+  .action((words: string[], o: { file: string; scope: string; priority: Priority; tags?: string; here?: boolean }) => {
+    if (o.here) {
+      const s = scopeForDir(ctx, process.cwd());
+      if (!s) return fail("This directory is not in a known project. Run `memplane project add <slug>` here first.");
+      o.scope = s;
+    }
+    if (!/^(global|project:[\w.-]+|agent:[\w.-]+)$/.test(o.scope)) return fail(`Invalid scope "${o.scope}".`);
     const id = addFact(ctx, words.join(" "), {
       trust: "user-stated",
       by: "user",
@@ -169,6 +177,28 @@ program
     };
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
+  });
+
+const project = program.command("project").description("map project:<slug> scopes to repositories");
+project
+  .command("add")
+  .description("register a project: its path and git remote (default: the current directory)")
+  .argument("<slug>")
+  .argument("[path]")
+  .action((slug: string, path: string | undefined) => {
+    const r = projectAdd(ctx, slug, path ?? process.cwd());
+    console.log(`Added project:${r.slug} -> ${r.path}${r.remote ? ` (${r.remote})` : " (no git remote)"}`);
+    console.log(
+      "Facts with scope project:" + r.slug + " now go to that project's personal files (e.g. CLAUDE.local.md).",
+    );
+  });
+project
+  .command("list", { isDefault: true })
+  .description("list projects")
+  .action(() => {
+    const ps = Object.entries(loadConfig(paths(ctx).config, ctx.home).projects);
+    if (!ps.length) return console.log("No projects. Add one with `memplane project add <slug> [path]`.");
+    for (const [slug, p] of ps) console.log(`project:${slug}  ${p.path ?? "(no path)"}  ${p.remote ?? ""}`);
   });
 
 program

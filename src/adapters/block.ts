@@ -66,6 +66,7 @@ export function blockAdapter(opts: {
   detect: (home: string, cfg?: TargetConfig) => boolean;
   files: (home: string, cfg?: TargetConfig) => { path: string; role: Role; maxChars: number }[];
   sources?: Adapter["sources"];
+  projectFiles?: (projectPath: string, cfg?: TargetConfig) => { path: string; role: Role; maxChars: number }[];
   diagnose?: Adapter["diagnose"];
 }): Adapter {
   return {
@@ -84,6 +85,14 @@ export function blockAdapter(opts: {
     },
     format: (text) => text.replace(/\s*\n\s*/g, " ").trim(),
     sources: opts.sources,
+    projectFiles: opts.projectFiles
+      ? (p, cfg) =>
+          (opts.projectFiles?.(p, cfg) ?? []).map((f) => ({
+            path: f.path,
+            role: f.role,
+            budget: blockBudget(cfg, f.maxChars),
+          }))
+      : undefined,
     diagnose: opts.diagnose,
   };
 }

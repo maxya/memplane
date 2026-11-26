@@ -17,6 +17,20 @@ real install before v0.1 (see TASKS.md).
 | Gemini CLI | `~/.gemini/GEMINI.md` (global), project and just-in-time `GEMINI.md` files; `context.fileName` in `~/.gemini/settings.json` renames them | No documented cap; memplane defaults to 4,000 chars | Managed block in the global file (first `context.fileName`, if set; only a plain file name is accepted) | Edits inside our block; bullets under a `Gemini Added Memories` heading outside it (TODO(verify): heading) | Paths from docs; fixture SYNTHETIC |
 | OpenCode | `~/.config/opencode/AGENTS.md`, then project `AGENTS.md` files; **without the global file it reads `~/.claude/CLAUDE.md`** | No documented cap; memplane defaults to 4,000 chars | Managed block in `~/.config/opencode/AGENTS.md` **only if it exists** (or `create = true`); otherwise OpenCode already gets memplane's block through `~/.claude/CLAUDE.md`, and `doctor` says so | Edits inside our block | Paths from docs; `XDG_CONFIG_HOME` TODO(verify); fixture SYNTHETIC |
 
+## Project-level files
+
+Facts with scope `project:<slug>` go only to project-level files of the projects in `[projects.<slug>]`
+(`memplane project add`), and user-level files get only global facts (plus any scopes listed in `scopes`).
+
+| Agent | Project file | Why this file |
+| --- | --- | --- |
+| Claude Code | `<repo>/CLAUDE.local.md` | Docs: "Local instructions: personal project-specific preferences" (https://code.claude.com/docs/en/memory) |
+
+memplane never puts personal memory into a file the team commits: a project file git already tracks is
+refused (reported by `sync` and `doctor`), and an untracked one that is not ignored gets a `/<path>` line in
+the repository's local `.git/info/exclude` (never `.gitignore`). Codex, Gemini CLI and OpenCode project files
+(`AGENTS.md`, `GEMINI.md`) are shared team files, so memplane does not write project facts there.
+
 ## Imports
 
 | Source | Command | Format | Trust |

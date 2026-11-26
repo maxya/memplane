@@ -14,6 +14,8 @@ export const claudeCode = blockAdapter({
   detect: (home, cfg) => existsSync(cfg?.path ?? join(home, ".claude")),
   files: (home, cfg) => [{ path: join(cfg?.path ?? join(home, ".claude"), "CLAUDE.md"), role: "all", maxChars: 4000 }],
   sources: (home, cfg) => claudeAutoMemorySources(cfg?.path ?? join(home, ".claude"), home),
+  // Personal per-project file (docs: "Local instructions ./CLAUDE.local.md: personal project-specific preferences").
+  projectFiles: (p) => [{ path: join(p, "CLAUDE.local.md"), role: "all", maxChars: 4000 }],
 });
 
 const codexHome = (home: string, path?: string) => path ?? process.env.CODEX_HOME ?? join(home, ".codex");

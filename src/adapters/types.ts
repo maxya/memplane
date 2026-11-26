@@ -13,6 +13,11 @@ export interface TargetFile {
   path: string;
   role: Role;
   budget: Budget;
+  /** Project-level file: only facts in these scopes (plus `agent:<name>`) go here, and harvested entries get `harvestScope`. */
+  scopes?: string[];
+  harvestScope?: string;
+  /** The project root, for project-level files (git safety checks). */
+  project?: string;
 }
 
 /** Per-target settings from memplane.toml ([targets.<name>]). */
@@ -41,6 +46,8 @@ export interface Adapter {
   render(file: TargetFile, theirs: string[], ours: string[]): string;
   /** One fact as this agent should see it. No IDs, no markup. */
   format(text: string): string;
+  /** Project-level files for a project at `projectPath` (e.g. `<repo>/CLAUDE.local.md`). */
+  projectFiles?(projectPath: string, cfg?: TargetConfig): TargetFile[];
   /** Files memplane only reads and harvests from, never writes (agent auto memory, user text outside our block). */
   sources?(home: string, cfg?: TargetConfig): SourceFile[];
   /** Optional warnings for `memplane doctor`. */

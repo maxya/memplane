@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { ADAPTERS } from "./adapters/agents.js";
 import { loadConfig, targetConfig } from "./config.js";
 import { type Ctx, paths } from "./paths.js";
+import { guardProjectFile } from "./projects.js";
 import { isInitialized, listInbox } from "./store.js";
 import { gitVersion } from "./sync/git.js";
 
@@ -55,6 +56,27 @@ export function doctor(ctx: Ctx): Check[] {
       });
     for (const w of a.diagnose?.(ctx.home, t, (n) => targetConfig(cfg, n).enabled) ?? [])
       checks.push({ ok: w.startsWith("!"), label: w.replace(/^!/, "") });
+  }
+  for (const [slug, p] of Object.entries(cfg.projects)) {
+    const there = !!p.path && existsSync(p.path);
+    checks.push({
+      ok: there,
+      label: `project ${slug}: ${p.path ?? "(no path)"}${p.remote ? ` (${p.remote})` : ""}`,
+      detail: there ? undefined : "path not found; its project files are skipped",
+    });
+    if (!there || !p.path) continue;
+    for (const a of ADAPTERS) {
+      const t = targetConfig(cfg, a.name);
+      if (!t.enabled || !a.detect(ctx.home, t)) continue;
+      for (const f of a.projectFiles?.(p.path, t) ?? []) {
+        const g = guardProjectFile(f.path, true);
+        checks.push(
+          g.ok
+            ? { ok: true, label: `${a.name}: project ${slug} -> ${f.path}`, detail: g.note }
+            : { ok: false, label: g.reason },
+        );
+      }
+    }
   }
   const pending = listInbox(ctx).length;
   checks.push({

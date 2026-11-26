@@ -2,12 +2,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ADAPTERS } from "../adapters/agents.js";
 import type { SourceFile } from "../adapters/sources.js";
-import type { Role } from "../adapters/types.js";
+import type { Adapter, Role, TargetConfig, TargetFile } from "../adapters/types.js";
 import { type Config, loadConfig, targetConfig } from "../config.js";
 import type { Candidate } from "../core/compile.js";
 import { appendEvent } from "../core/ledger.js";
 import { isProfileFile } from "../core/roles.js";
 import { type Ctx, paths } from "../paths.js";
+import { guardProjectFile } from "../projects.js";
 import {
   commitStore,
   isInitialized,
@@ -104,16 +105,25 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
             });
           }
 
-        for (const file of adapter.files(ctx.home, tcfg)) {
+        for (const file of [...adapter.files(ctx.home, tcfg), ...projectFiles(adapter, cfg, tcfg)]) {
           const key = `${adapter.name}:${file.path}`;
           const prev = reports.get(key);
+          if (file.project) {
+            const g = guardProjectFile(file.path, opts.dryRun);
+            if (!g.ok) {
+              reports.set(key, { ...(prev ?? blank(adapter.name, file.path)), skipped: g.reason });
+              continue;
+            }
+          }
+          const inScope = (c: Candidate) =>
+            !file.scopes || file.scopes.includes(c.state.scope) || c.state.scope === `agent:${adapter.name}`;
           let out: ReturnType<typeof syncFile>;
           try {
             out = syncFile(
               adapter,
               file,
-              candidates.filter(forRole(file.role)),
-              scopes,
+              candidates.filter(forRole(file.role)).filter(inScope),
+              file.scopes ?? scopes,
               state[file.path] ?? emptyFileState(),
               {
                 shareOfBudget: tcfg.share_of_budget,
@@ -134,6 +144,7 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
                 by: `agent:${adapter.name}`,
                 via: "harvest",
                 role: file.role,
+                scope: file.harvestScope,
                 source: { kind: "native-file", path: file.path },
               });
               if (res.status === "accepted") acceptedThisPass++;
@@ -205,6 +216,21 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
     }
     return { reports: [...reports.values()], skippedTargets, commit: commitSha };
   });
+}
+
+/** Project-level files of an adapter, for every configured project whose path exists. */
+function projectFiles(adapter: Adapter, cfg: Config, tcfg: TargetConfig): TargetFile[] {
+  if (!adapter.projectFiles) return [];
+  return Object.entries(cfg.projects).flatMap(([slug, p]) =>
+    p.path && existsSync(p.path)
+      ? (adapter.projectFiles?.(p.path, tcfg).map((f) => ({
+          ...f,
+          scopes: f.scopes ?? [`project:${slug}`],
+          harvestScope: f.harvestScope ?? `project:${slug}`,
+          project: p.path,
+        })) ?? [])
+      : [],
+  );
 }
 
 /** Harvest one read-only source file. State key `source:<path>` keeps the hashes already seen. */

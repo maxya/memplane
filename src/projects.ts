@@ -1,0 +1,96 @@
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { loadConfig } from "./config.js";
+import { type Ctx, paths } from "./paths.js";
+
+/**
+ * Project scopes: `project:<slug>` facts live in project-level agent files (e.g. `<repo>/CLAUDE.local.md`) instead of
+ * the user-level ones. A project is `[projects.<slug>]` in memplane.toml with a `path` and the normalized git
+ * `remote`, so another clone of the same repository is recognized too.
+ */
+
+export const SLUG_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+
+const run = (dir: string, args: string[]): string | null => {
+  try {
+    return execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return null;
+  }
+};
+
+/** `git@github.com:o/r.git`, `https://u:t@github.com/o/r`, `ssh://git@github.com/o/r.git` -> `github.com/o/r`. */
+export function normalizeRemote(url: string): string {
+  let u = url.trim();
+  u = u.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ""); // scheme
+  u = u.replace(/^[^@/]*@/, ""); // user[:token]@
+  u = u.replace(/^([^/:]+):(?!\d+\/)/, "$1/"); // scp-like host:path
+  u = u.replace(/^([^/:]+):\d+\//, "$1/"); // explicit port
+  u = u.replace(/\/+$/, "").replace(/\.git$/, "");
+  const [host, ...rest] = u.split("/");
+  return [host.toLowerCase(), ...rest].join("/");
+}
+
+export function gitRemote(dir: string): string | null {
+  const url = run(dir, ["remote", "get-url", "origin"]);
+  return url ? normalizeRemote(url) : null;
+}
+
+/** Add `[projects.<slug>]` to memplane.toml (appended; the rest of the file is left as the user wrote it). */
+export function projectAdd(ctx: Ctx, slug: string, dir: string): { slug: string; path: string; remote: string | null } {
+  if (!SLUG_RE.test(slug)) throw new Error(`Invalid project slug "${slug}": use letters, digits, ".", "_" or "-".`);
+  const cfg = loadConfig(paths(ctx).config, ctx.home);
+  if (cfg.projects[slug]) throw new Error(`Project ${slug} already exists in memplane.toml.`);
+  if (!existsSync(dir)) throw new Error(`${dir} does not exist.`);
+  const path = realpathSync(dir);
+  const root = run(path, ["rev-parse", "--show-toplevel"]) ?? path;
+  const remote = gitRemote(root);
+  const lines = [`\n[projects.${slug}]`, `path = ${JSON.stringify(root)}`]; // a JSON string is a valid TOML basic string
+  if (remote) lines.push(`remote = ${JSON.stringify(remote)}`);
+  appendFileSync(paths(ctx).config, `${lines.join("\n")}\n`, { mode: 0o600 });
+  return { slug, path: root, remote };
+}
+
+const inside = (child: string, parent: string) => child === parent || child.startsWith(parent + sep);
+
+/** The `project:<slug>` scope for a directory: by path first, then by the git remote of its repository. */
+export function scopeForDir(ctx: Ctx, dir: string): string | null {
+  const cfg = loadConfig(paths(ctx).config, ctx.home);
+  const real = existsSync(dir) ? realpathSync(dir) : resolve(dir);
+  for (const [slug, p] of Object.entries(cfg.projects))
+    if (p.path && existsSync(p.path) && inside(real, realpathSync(p.path))) return `project:${slug}`;
+  const remote = gitRemote(real);
+  if (remote) for (const [slug, p] of Object.entries(cfg.projects)) if (p.remote === remote) return `project:${slug}`;
+  return null;
+}
+
+export type GuardResult = { ok: true; note?: string } | { ok: false; reason: string };
+
+/**
+ * Make sure a personal project file never ends up in the project's git history. A file git already tracks is
+ * refused. An untracked file that is not ignored gets a `/<path>` line in the repository's local
+ * `.git/info/exclude` (never `.gitignore`, which is shared). With `dryRun`, nothing is written.
+ */
+export function guardProjectFile(file: string, dryRun = false): GuardResult {
+  const dir = dirname(file);
+  const top = existsSync(dir) ? run(dir, ["rev-parse", "--show-toplevel"]) : null;
+  if (!top) return { ok: true }; // not in a git repository
+  const rel = relative(realpathSync(top), join(realpathSync(dir), file.slice(dir.length + 1)))
+    .split(sep)
+    .join("/");
+  if (run(top, ["ls-files", "--error-unmatch", "--", rel]) !== null)
+    return {
+      ok: false,
+      reason: `${file} is tracked by git; memplane will not write personal memory into a committed file`,
+    };
+  if (run(top, ["check-ignore", "-q", "--", rel]) !== null) return { ok: true };
+  if (dryRun) return { ok: true, note: `would add /${rel} to .git/info/exclude` };
+  const excl = run(top, ["rev-parse", "--git-path", "info/exclude"]);
+  if (!excl) return { ok: false, reason: `cannot find .git/info/exclude for ${top}` };
+  const exclude = isAbsolute(excl) ? excl : join(top, excl);
+  mkdirSync(dirname(exclude), { recursive: true });
+  const cur = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
+  appendFileSync(exclude, `${cur === "" || cur.endsWith("\n") ? "" : "\n"}/${rel}\n`);
+  return { ok: true, note: `added /${rel} to .git/info/exclude` };
+}
