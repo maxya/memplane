@@ -26,6 +26,11 @@ real install before v0.1 (see TASKS.md).
 
 Everything outside the two comment lines belongs to the user and is never read as memory or changed.
 
+- The block is the first end marker and the last begin marker before it. A begin marker with no end marker
+  after it is user text (the user deleted the end line, or quotes the marker).
+- A new block is appended after the user's text without trimming it: the original file stays an exact prefix.
+- The block uses the file's line ending (CRLF if the file has any CRLF).
+
 ## Writing a new adapter
 
 1. For Markdown instruction files, use `blockAdapter()` from `src/adapters/block.ts`; otherwise implement `Adapter` from `src/adapters/types.ts`.

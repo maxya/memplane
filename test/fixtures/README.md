@@ -18,4 +18,5 @@ Rules:
 - Golden tests copy fixtures into a `fakeHome()`, run a sync, and assert that everything outside
   memplane's region is byte-identical.
 
-Empty for now: collecting these is the first M1 task in `TASKS.md`.
+All fixtures are currently **SYNTHETIC**, built from official docs (and, for Hermes, its source code). Each
+`SOURCE.md` cites its sources. Replacing them with scrubbed real files is listed in `BLOCKED.md`.

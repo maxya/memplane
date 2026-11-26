@@ -17,9 +17,13 @@ export interface Split {
   after: string;
 }
 
+/**
+ * The block is the first END marker and the last BEGIN marker before it. A BEGIN with no END after it (the
+ * user deleted the end marker, or quotes the marker in prose) is user text and is never treated as ours.
+ */
 export function splitBlock(content: string): Split {
-  const b = content.indexOf(BEGIN);
-  const e = b === -1 ? -1 : content.indexOf(END, b);
+  const e = content.indexOf(END);
+  const b = e === -1 ? -1 : content.lastIndexOf(BEGIN, e);
   if (b === -1 || e === -1) return { before: content, inside: null, after: "" };
   const body = content.slice(b + BEGIN.length, e);
   const inside = body
@@ -29,18 +33,26 @@ export function splitBlock(content: string): Split {
   return { before: content.slice(0, b), inside, after: content.slice(e + END.length) };
 }
 
-export function renderBlock(entries: string[]): string {
-  return [BEGIN, HEADING, ...entries.map((e) => `- ${e}`), END].join("\n");
+/** The file's line ending: CRLF if it already uses CRLF, else LF. */
+export const eolOf = (content: string) => (/\r\n/.test(content) ? "\r\n" : "\n");
+
+export function renderBlock(entries: string[], eol = "\n"): string {
+  return [BEGIN, HEADING, ...entries.map((e) => `- ${e}`), END].join(eol);
 }
 
+/**
+ * Replace the block's contents, or append a new block. Every byte outside the block is kept: when appending,
+ * the user's text stays an exact prefix and we add only a separator, the block and a final line ending.
+ */
 export function spliceBlock(content: string, entries: string[]): string {
   const s = splitBlock(content);
+  const eol = eolOf(content);
   if (s.inside === null) {
     if (entries.length === 0) return content;
-    const base = content.trimEnd();
-    return `${base}${base ? "\n\n" : ""}${renderBlock(entries)}\n`;
+    const sep = content === "" ? "" : content.endsWith("\n") ? eol : `${eol}${eol}`;
+    return `${content}${sep}${renderBlock(entries, eol)}${eol}`;
   }
-  return `${s.before}${renderBlock(entries)}${s.after}`;
+  return `${s.before}${renderBlock(entries, eol)}${s.after}`;
 }
 
 export const blockBudget = (cfg: TargetConfig | undefined, fallback: number): Budget => ({
