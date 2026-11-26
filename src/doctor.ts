@@ -1,0 +1,58 @@
+import { existsSync } from "node:fs";
+import { ADAPTERS } from "./adapters/agents.js";
+import { loadConfig, targetConfig } from "./config.js";
+import { type Ctx, paths } from "./paths.js";
+import { isInitialized, listInbox } from "./store.js";
+import { gitVersion } from "./sync/git.js";
+
+export interface Check {
+  ok: boolean;
+  label: string;
+  detail?: string;
+}
+
+export function doctor(ctx: Ctx): Check[] {
+  const checks: Check[] = [];
+  const [major] = process.versions.node.split(".").map(Number);
+  checks.push({
+    ok: major >= 22,
+    label: `Node ${process.versions.node}`,
+    detail: major >= 22 ? undefined : "Node 22+ required",
+  });
+
+  const gv = gitVersion();
+  const gitOk = !!gv && (gv[0] > 2 || (gv[0] === 2 && gv[1] >= 32));
+  checks.push({
+    ok: gitOk,
+    label: gv ? `git ${gv.join(".")}` : "git not found",
+    detail: gitOk ? undefined : "git 2.32+ required (commit --trailer)",
+  });
+
+  const init = isInitialized(ctx);
+  checks.push({ ok: init, label: `store at ${ctx.store}`, detail: init ? undefined : "run `memplane init`" });
+  if (!init) return checks;
+
+  const cfg = loadConfig(paths(ctx).config, ctx.home);
+  for (const a of ADAPTERS) {
+    const t = targetConfig(cfg, a.name);
+    if (!t.enabled) {
+      checks.push({ ok: true, label: `${a.name}: disabled` });
+      continue;
+    }
+    const found = a.detect(ctx.home, t);
+    const files = a.files(ctx.home, t).map((f) => `${f.path}${existsSync(f.path) ? "" : " (will be created)"}`);
+    checks.push({
+      ok: true,
+      label: `${a.name}: ${found ? "detected" : "not installed, skipped"}`,
+      detail: found ? files.join("; ") : undefined,
+    });
+    for (const w of a.diagnose?.(ctx.home, t) ?? []) checks.push({ ok: false, label: w });
+  }
+  const pending = listInbox(ctx).length;
+  checks.push({
+    ok: pending === 0,
+    label: `inbox: ${pending} pending`,
+    detail: pending ? "review with `memplane inbox`" : undefined,
+  });
+  return checks;
+}

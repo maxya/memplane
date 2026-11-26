@@ -1,0 +1,77 @@
+import { existsSync, readFileSync } from "node:fs";
+import { parse } from "smol-toml";
+import type { TargetConfig } from "./adapters/types.js";
+import type { Trust } from "./core/ledger.js";
+import type { Policy } from "./core/policy.js";
+
+export interface Config {
+  targets: Record<string, TargetConfig>;
+  policy: Policy;
+  /** Extra scopes active on this machine, e.g. ["project:memplane"]. */
+  scopes: string[];
+}
+
+export const DEFAULT_CONFIG_TOML = `# memplane configuration. See spec/SPEC.md.
+
+# Scopes active on this machine besides "global", e.g. ["project:memplane"].
+scopes = []
+
+[policy]
+# Trust levels accepted without review. "external" is always quarantined.
+auto_accept = ["user-stated", "user-confirmed", "agent-inferred"]
+quarantine = ["external"]
+
+[targets.claude-code]
+enabled = true
+share_of_budget = 1.0   # the managed block is ours
+# max_chars = 4000
+
+[targets.codex]
+enabled = true
+share_of_budget = 1.0
+
+[targets.hermes]
+enabled = true
+share_of_budget = 0.5   # leave half of Hermes's memory for its own learning
+# path = "~/.hermes"    # defaults to $HERMES_HOME or ~/.hermes
+
+[targets.openclaw]
+enabled = true
+share_of_budget = 1.0
+# path = "~/.openclaw/workspace"
+`;
+
+const DEFAULT_TARGET: TargetConfig = { enabled: true, share_of_budget: 1.0 };
+
+export function parseConfig(toml: string, home: string): Config {
+  const raw = parse(toml) as Record<string, unknown>;
+  const policy = (raw.policy ?? {}) as Record<string, unknown>;
+  const targets: Record<string, TargetConfig> = {};
+  for (const [name, t] of Object.entries((raw.targets ?? {}) as Record<string, Record<string, unknown>>)) {
+    targets[name] = {
+      enabled: t.enabled !== false,
+      share_of_budget: typeof t.share_of_budget === "number" ? t.share_of_budget : 1.0,
+      max_chars: typeof t.max_chars === "number" ? t.max_chars : undefined,
+      path: typeof t.path === "string" ? t.path.replace(/^~(?=\/|$)/, home) : undefined,
+    };
+  }
+  const quarantine = (policy.quarantine as Trust[] | undefined) ?? ["external"];
+  // "external" is never auto-accepted, whatever the config says.
+  if (!quarantine.includes("external")) quarantine.push("external");
+  return {
+    targets,
+    policy: {
+      autoAccept: (
+        (policy.auto_accept as Trust[] | undefined) ?? ["user-stated", "user-confirmed", "agent-inferred"]
+      ).filter((t) => t !== "external"),
+      quarantine,
+    },
+    scopes: Array.isArray(raw.scopes) ? (raw.scopes as string[]) : [],
+  };
+}
+
+export function loadConfig(path: string, home: string): Config {
+  return parseConfig(existsSync(path) ? readFileSync(path, "utf8") : DEFAULT_CONFIG_TOML, home);
+}
+
+export const targetConfig = (cfg: Config, name: string): TargetConfig => cfg.targets[name] ?? DEFAULT_TARGET;

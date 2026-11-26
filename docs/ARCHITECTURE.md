@@ -1,0 +1,57 @@
+# Architecture
+
+One git repo is the source of truth. Adapters translate between it and each agent's native files,
+a compiler decides what goes where, and the MCP server reads a rebuildable index.
+
+```text
+ agents' own files                 sync engine                       ~/.memplane (git)
+┌──────────────────┐   write   ┌──────────────┐      facts     ┌──────────────────────┐
+│ Claude Code      │ <──────── │  Compiler    │ <───────────── │ facts/*.md           │
+│ Codex            │           └──────────────┘                │ ledger.jsonl         │
+│ Hermes           │           ┌──────────────┐     accept     │ tombstones.jsonl     │
+│ OpenClaw         │           │  Policy      │ ─────────────> └──────────────────────┘
+└──────────────────┘           └──────────────┘                ┌──────────────────────┐
+         │             read    ┌──────────────┐   quarantine   │ inbox/pending.jsonl  │
+         └───────────────────> │  Harvester   │ ─(via policy)> └──────────────────────┘
+                               └──────────────┘                ┌──────────────────────┐
+                                                               │ index (FTS5) -> MCP  │
+                                                               └──────────────────────┘
+```
+
+## One sync (`src/sync/run.ts`)
+
+1. Take the lock (`.memplane/sync.lock`; a lock older than 10 minutes is treated as stale).
+2. Register hand edits: facts typed into `facts/*.md` without a ledger entry get an `add` event
+   (`user-stated`, `via: edit`); edited text gets an `update` event.
+3. For each enabled, detected adapter and each of its files, call `syncFile` (`src/sync/engine.ts`):
+   - read the file's entries and split them into **ours** (hash matches what we projected last time)
+     and **theirs**;
+   - drop entries whose hash matches a tombstone (forget everywhere);
+   - ours that disappeared become **demoted** for this agent only;
+   - new theirs become **harvested** candidates;
+   - compile eligible facts for this file's role into the budget left after theirs, capped at
+     `share_of_budget`, and skip facts already present as theirs;
+   - write atomically if the content changed (temp file + mtime check + rename).
+4. Harvested candidates go through `screen` and `decide`: accepted ones are added to
+   `facts/from-<agent>.md`; the rest go to the inbox.
+5. If anything was accepted, run a second pass so it reaches every other agent now.
+6. Commit with trailers (`Memplane-Targets`, `Memplane-Harvested`).
+
+## Roles
+
+| Role | Facts it receives | Files |
+| --- | --- | --- |
+| `profile` | `facts/profile.md`, `facts/preferences.md` | Hermes `USER.md`, OpenClaw `USER.md` |
+| `memory` | every other fact file | Hermes `MEMORY.md`, OpenClaw `MEMORY.md` |
+| `all` | everything | Claude Code `~/.claude/CLAUDE.md`, Codex `AGENTS.md` |
+
+## Why hashes, not markers
+
+Projected entries carry no ids or comments. memplane recognizes its own entries by a hash of their
+text stored in `.memplane/state/<target>.json`. This costs none of an agent's budget and keeps the
+agent's view of its memory clean. The trade-off: an in-place edit by the agent looks like "ours
+removed + theirs added" (see the edited-entry pairing task in TASKS.md).
+
+## Modules
+
+See the Layout table in `CLAUDE.md`.

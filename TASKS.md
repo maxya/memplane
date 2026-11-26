@@ -1,0 +1,73 @@
+# Tasks
+
+Work top to bottom. Each item lists what "done" means. Tick the box when `npm run check` passes.
+
+## Done in v0.0.1 (starter)
+
+- [x] Fact line format, parser and renderer (`src/core/fact.ts`)
+- [x] Append-only ledger with fold; forget is terminal, demote is per target (`src/core/ledger.ts`)
+- [x] Policy: injection screening + trust decisions; `external` always quarantined
+- [x] Compiler: eligibility, ranking, budget fitting (property-tested)
+- [x] Adapters: Claude Code, Codex, OpenClaw (managed Markdown block), Hermes (section-sign entries)
+- [x] Sync engine: hash-based ours/theirs split, demote on removal, harvest, budget share, atomic writes
+- [x] Two-pass `runSync` so a harvested fact reaches every agent in one sync
+- [x] Forget everywhere with tombstones (also removes the agent entry it came from)
+- [x] Inbox for quarantined facts and agent-requested forgets
+- [x] Hand edits in `facts/*.md` registered as `user-stated` on sync
+- [x] CLI: init, add, list, search, why, forget, sync (--dry-run, --target), inbox, doctor, mcp
+- [x] MCP server (SDK v2): memory_search, memory_add, memory_forget, memory_why
+- [x] Tests: unit, property, end-to-end demo across all four agents (16 tests)
+
+## M1: v0.1 MVP (target: Jan 10)
+
+- [ ] **Verify Hermes on-disk format.** Copy a real `~/.hermes/memories/MEMORY.md` and `USER.md` (scrub private lines) into `test/fixtures/hermes/`. Confirm the delimiter and whether Hermes writes a header. Done: a golden test reads the fixture, round-trips it with no changes to Hermes's entries, and `TODO(verify)` is removed from `hermes.ts`.
+- [ ] **Read Hermes limits from `~/.hermes/config.yaml`** (`memory_char_limit`, `user_char_limit`) when present; `max_chars` in memplane.toml still wins. Done: test with a fixture config.
+- [ ] **Golden fixtures for Claude Code, Codex and OpenClaw** from real files. Done: tests prove content outside the managed block is byte-identical after sync.
+- [ ] **`memplane watch`.** Watch target files and `facts/` (debounce 2 s) plus a 10-minute interval; reuse the sync lock; log one line per sync. Done: an integration test edits a Hermes file and sees the fact appear in CLAUDE.md within the debounce window.
+- [ ] **Read-only harvest sources.** Harvest new bullet points from Claude Code auto memory (`~/.claude/projects/*/memory/*.md`), Codex (`$CODEX_HOME/memories/memory_summary.md` and `MEMORY.md`, or `memories_v2/`), and OpenClaw `MEMORY.md` outside our block. Never write to them. Keep per-source `seen` hashes in state. Done: fixtures + tests; `doctor` lists sources.
+- [ ] **Edited-entry pairing.** When an agent edits one of our entries in place, today we demote the old fact and harvest the new text. Pair them by similarity (e.g. token Jaccard > 0.6) and propose an `update` instead. Done: test.
+- [ ] **Pre-commit secret scan.** Before `commit()`, scan changed fact files for key-shaped strings (AWS keys, GitHub tokens, private key headers, high-entropy 32+ char tokens). Block the commit and move the fact to the inbox. Done: test.
+- [ ] **`memplane forget --purge`.** Rewrite git history to remove the text (`git filter-repo` if installed, else explain how). Print a warning and require `--yes`. Done: test in a temp repo.
+- [ ] **Windows.** CI matrix already includes windows-latest; fix path and line-ending issues until green.
+- [ ] **Agent skill + plugin packaging.** Finish `skills/memplane/SKILL.md`; add an Agent Plugins 1.0 manifest bundling the skill and the MCP server (check the spec for the exact manifest name and fields first). Done: installs in Claude Code from a local path.
+- [ ] **README demo.** Script the 30-second demo with `vhs` (tell Claude Code a fact, Hermes knows it, forget removes it everywhere). Done: GIF at the top of README.
+- [ ] **Release 0.1.0** to npm (Max claims the npm/PyPI names and GitHub org first).
+
+## M2: v0.2 Reach (target: Feb 7)
+
+- [ ] Cursor rules adapter
+- [ ] Gemini CLI adapter (`GEMINI.md`)
+- [ ] OpenCode adapter
+- [ ] ChatGPT import from a pasted memory list (`memplane import chatgpt < file`)
+- [ ] Inbox TUI (`memplane inbox -i`)
+- [ ] `memplane export --format mem` (MacPaw Portable Memory) and `import`
+- [ ] Project scopes: map `project:<slug>` to git remotes; project-scoped facts go to project-level files
+
+## M3: v0.3 Sync (target: Mar 21)
+
+- [ ] Multi-machine sync through the user's git remote (`memplane remote add`, pull/rebase before sync, push after)
+- [ ] Conflict review when two machines edit the same fact
+- [ ] Signed facts (SSH-signed commits; `why` shows signer)
+- [ ] Team scopes
+
+## M4: v1.0 Standard (target: May 30)
+
+- [ ] SPEC 1.0 and a conformance test suite other tools can run
+- [ ] A second implementation adopts the spec
+- [ ] Propose the format to the Agentic AI Foundation
+
+## Known limitations (v0.0.1)
+
+- Atomic writes check mtime before rename; a write by the agent in the same millisecond window can still be lost. Consider a re-read after rename.
+- OpenClaw daily notes are not harvested yet (M1 read-only sources).
+- `memory_add` through MCP writes to the store but agents see it only after the next `sync`.
+
+## Decisions
+
+Record decisions here as you make them (date, decision, why).
+
+- 2026-11-25: TypeScript on Node 22, published to npm, so `npx memplane` works with no install.
+- 2026-11-25: `node:sqlite` (has FTS5) instead of better-sqlite3, so there is no native build step. Loaded lazily so the CLI can hide its ExperimentalWarning.
+- 2026-11-25: MCP SDK v2 (`@modelcontextprotocol/server`), not the v1 `@modelcontextprotocol/sdk`.
+- 2026-11-25: Projected entries carry no IDs; ownership is tracked by content hash in `.memplane/state/`, so memplane spends none of an agent's budget on bookkeeping.
+- 2026-11-25: Apache-2.0 license.

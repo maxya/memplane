@@ -1,0 +1,57 @@
+{
+  "name": "memplane",
+  "version": "0.0.1",
+  "description": "One memory, every agent, in git. Keeps Claude Code, Codex, Hermes and OpenClaw memory in sync, with provenance, quarantine and forget-everywhere.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "memplane": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "spec",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx src/cli.ts",
+    "typecheck": "tsc -p .",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run lint && npm run test"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "memory",
+    "mcp",
+    "claude-code",
+    "codex",
+    "hermes",
+    "openclaw",
+    "git"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "commander": "^15.1.0",
+    "smol-toml": "^1.9.1",
+    "ulid": "^3.0.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

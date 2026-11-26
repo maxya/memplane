@@ -1,0 +1,42 @@
+# Agent adapters
+
+Write only into files the user owns (instruction files, or managed blocks inside them). Read the
+agents' auto-generated memory, but never write to it: Codex and Claude Code rewrite their own memory
+files, so writing there would be erased or would fight them.
+
+Status: **verified** = checked against the agent's docs; **TODO(verify)** = needs a real file from a
+real install before v0.1 (see TASKS.md).
+
+| Agent | Loaded at session start | Budget | memplane writes | memplane harvests | Status |
+| --- | --- | --- | --- | --- | --- |
+| Hermes | `~/.hermes/memories/USER.md` and `MEMORY.md`, as a frozen snapshot | 1,375 / 2,200 chars (configurable) | Entries in both files, up to `share_of_budget` (default 0.5) | Entries it didn't write | Paths and limits from docs; delimiter TODO(verify) |
+| OpenClaw | Workspace `USER.md` and `MEMORY.md` | No hard cap; memplane defaults to 2,000 / 4,000 chars | Managed block in both | Edits inside our block (v0.0.1); `MEMORY.md` outside the block and daily notes (M1) | Paths from docs; default workspace `~/.openclaw/workspace` |
+| Claude Code | `~/.claude/CLAUDE.md`, project `CLAUDE.md`, auto-memory `MEMORY.md` index (first 200 lines or 25 KB) | memplane defaults to 4,000 chars | Managed block in `~/.claude/CLAUDE.md` | Edits inside our block; auto memory read-only (M1) | Verified |
+| Codex | `$CODEX_HOME/AGENTS.override.md` if present, else `AGENTS.md`, then project files | 32 KiB total (`project_doc_max_bytes`); memplane defaults to 4,000 chars | Managed block in `$CODEX_HOME/AGENTS.md` | Edits inside our block; `memories/` read-only (M1) | Verified; `doctor` warns if an override file hides AGENTS.md |
+
+## Managed block
+
+```markdown
+<!-- memplane:begin (managed; edit in ~/.memplane, not here) -->
+## Memory (from memplane)
+- Prefers concise answers; skip preamble
+- Uses pnpm, never npm
+<!-- memplane:end -->
+```
+
+Everything outside the two comment lines belongs to the user and is never read as memory or changed.
+
+## Writing a new adapter
+
+1. For Markdown instruction files, use `blockAdapter()` from `src/adapters/block.ts`; otherwise implement `Adapter` from `src/adapters/types.ts`.
+2. Register it in `ADAPTERS` (`src/adapters/agents.ts`) and add a `[targets.<name>]` block to `DEFAULT_CONFIG_TOML`.
+3. Add real files to `test/fixtures/<agent>/` and a golden test that proves content outside memplane's region is unchanged.
+4. Add a row to the table above with sources for every claim.
+
+## Sources
+
+- Hermes: https://hermes-agent.nousresearch.com/docs/user-guide/features/memory
+- OpenClaw: https://docs.openclaw.ai/concepts/memory.md
+- Claude Code: https://code.claude.com/docs/en/memory
+- Codex AGENTS.md: https://developers.openai.com/codex/guides/agents-md
+- Codex memories: https://learn.chatgpt.com/docs/customization/memories

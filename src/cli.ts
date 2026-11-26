@@ -1,0 +1,159 @@
+import "./quiet.js";
+import { Command } from "commander";
+import { loadConfig } from "./config.js";
+import type { Priority } from "./core/ledger.js";
+import { doctor } from "./doctor.js";
+import { openIndex } from "./index/build.js";
+import { serve } from "./mcp/server.js";
+import { defaultCtx, paths } from "./paths.js";
+import { addFact, forget, init, listInbox, loadCandidates, resolveInbox, why } from "./store.js";
+import { runSync } from "./sync/run.js";
+
+const ctx = defaultCtx();
+const program = new Command();
+
+program.name("memplane").description("One memory, every agent, in git.").version("0.0.1");
+
+program
+  .command("init")
+  .description("create the memory store (a private git repo) at $MEMPLANE_HOME or ~/.memplane")
+  .action(() => {
+    const { created } = init(ctx);
+    console.log(created ? `Created ${ctx.store}` : `Store already exists at ${ctx.store}`);
+    console.log("Next: `memplane doctor`, then `memplane sync --dry-run`.");
+  });
+
+program
+  .command("add")
+  .description("add a fact you state (trust: user-stated)")
+  .argument("<text...>", "the fact, one line")
+  .option("-f, --file <name>", "fact file under facts/ (e.g. preferences.md)", "general.md")
+  .option("-s, --scope <scope>", "global | project:<slug> | agent:<name>", "global")
+  .option("-p, --priority <p>", "pin | high | normal | low", "normal")
+  .option("-t, --tags <tags>", "comma-separated tags")
+  .action((words: string[], o: { file: string; scope: string; priority: Priority; tags?: string }) => {
+    const id = addFact(ctx, words.join(" "), {
+      trust: "user-stated",
+      by: "user",
+      via: "cli",
+      file: o.file.endsWith(".md") ? o.file : `${o.file}.md`,
+      scope: o.scope,
+      priority: o.priority,
+      tags: o.tags
+        ?.split(",")
+        .map((t) => t.trim())
+        .filter(Boolean),
+    });
+    console.log(id);
+  });
+
+program
+  .command("list")
+  .description("list facts")
+  .option("--all", "include forgotten")
+  .action((o: { all?: boolean }) => {
+    for (const c of loadCandidates(ctx).candidates) {
+      if (c.state.forgotten && !o.all) continue;
+      console.log(
+        `${c.id}  [${c.state.trust}${c.state.scope === "global" ? "" : `, ${c.state.scope}`}]  ${c.text}  (${c.file})`,
+      );
+    }
+  });
+
+program
+  .command("search")
+  .description("full-text search over facts")
+  .argument("<query...>")
+  .action((q: string[]) => {
+    const idx = openIndex(ctx);
+    for (const h of idx.search(q.join(" "), 20)) console.log(`${h.id}  ${h.text}`);
+    idx.close();
+  });
+
+program
+  .command("why")
+  .description("show where a fact came from and every change to it")
+  .argument("<id>")
+  .action((id: string) => {
+    const w = why(ctx, id);
+    if (!w) return fail(`No fact ${id}`);
+    console.log(JSON.stringify(w, null, 2));
+  });
+
+program
+  .command("forget")
+  .description("forget a fact everywhere (applied to every agent on the next sync)")
+  .argument("<id>")
+  .action((id: string) => {
+    const text = forget(ctx, id, "user");
+    if (text === null) return fail(`No fact ${id}`);
+    console.log(`Forgot: ${text}\nRun \`memplane sync\` to remove it from every agent.`);
+  });
+
+program
+  .command("sync")
+  .description("harvest from and project into every enabled agent")
+  .option("-n, --dry-run", "show what would change; write nothing")
+  .option("-t, --target <names...>", "only these targets (claude-code, codex, hermes, openclaw)")
+  .action((o: { dryRun?: boolean; target?: string[] }) => {
+    const r = runSync(ctx, { dryRun: o.dryRun, only: o.target });
+    for (const t of r.reports) {
+      const parts = [`${t.written} projected`, `${t.harvested} harvested`];
+      if (t.quarantined) parts.push(`${t.quarantined} quarantined`);
+      if (t.demoted) parts.push(`${t.demoted} demoted`);
+      if (t.forgotten) parts.push(`${t.forgotten} forgotten`);
+      if (t.dropped) parts.push(`${t.dropped} over budget`);
+      console.log(
+        `${t.target.padEnd(12)} ${t.changed ? (o.dryRun ? "would change" : "updated") : "unchanged"}  ${parts.join(", ")}  ${t.file}${t.skipped ? `  SKIPPED: ${t.skipped}` : ""}`,
+      );
+    }
+    for (const s of r.skippedTargets) console.log(`${s.target.padEnd(12)} skipped (${s.reason})`);
+    if (r.commit) console.log(`committed ${r.commit}`);
+    const pending = listInbox(ctx).length;
+    if (pending) console.log(`${pending} item(s) waiting in the inbox: run \`memplane inbox\``);
+  });
+
+const inbox = program.command("inbox").description("review quarantined facts and forget requests");
+inbox
+  .command("list", { isDefault: true })
+  .description("show pending items")
+  .action(() => {
+    const items = listInbox(ctx);
+    if (!items.length) return console.log("Inbox is empty.");
+    for (const i of items)
+      console.log(
+        `${i.cid}  ${i.kind === "fact" ? i.text : `forget ${i.id}`}  (from ${i.by} via ${i.via}; ${i.reasons.join(", ")})`,
+      );
+  });
+inbox
+  .command("approve")
+  .argument("<cid>")
+  .action((cid: string) => console.log(resolveInbox(ctx, cid, true) ? "Approved." : `No inbox item ${cid}`));
+inbox
+  .command("reject")
+  .argument("<cid>")
+  .action((cid: string) => console.log(resolveInbox(ctx, cid, false) ? "Rejected." : `No inbox item ${cid}`));
+
+program
+  .command("doctor")
+  .description("check the environment and each agent target")
+  .action(() => {
+    for (const c of doctor(ctx))
+      console.log(`${c.ok ? "ok  " : "WARN"}  ${c.label}${c.detail ? `\n      ${c.detail}` : ""}`);
+  });
+
+program
+  .command("mcp")
+  .description("run the MCP server over stdio")
+  .option("--client <name>", "name recorded as the author of facts added through MCP", "mcp-client")
+  .action((o: { client: string }) => {
+    loadConfig(paths(ctx).config, ctx.home); // fail early on a bad config
+    serve(ctx, o.client);
+  });
+
+function fail(msg: string): void {
+  console.error(msg);
+  process.exitCode = 1;
+}
+
+program.parseAsync().catch((e: Error) => fail(e.message));

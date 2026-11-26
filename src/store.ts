@@ -1,0 +1,283 @@
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { type Config, DEFAULT_CONFIG_TOML } from "./config.js";
+import type { Candidate } from "./core/compile.js";
+import { type Fact, newFactId, parseFacts, renderFact } from "./core/fact.js";
+import {
+  appendEvent,
+  type FactState,
+  fold,
+  type LedgerEvent,
+  type Priority,
+  readLedger,
+  type Trust,
+} from "./core/ledger.js";
+import { decide, screen } from "./core/policy.js";
+import { type Ctx, paths } from "./paths.js";
+import { sha } from "./sync/fsutil.js";
+import { commit, git } from "./sync/git.js";
+
+const now = () => new Date().toISOString();
+
+const GITIGNORE = `.memplane/index.sqlite*
+.memplane/sync.lock
+.memplane/state/
+`;
+const GITATTRIBUTES = `.memplane/ledger.jsonl merge=union
+.memplane/tombstones.jsonl merge=union
+`;
+const SEED_FILES: Record<string, string> = {
+  "profile.md": "# Profile\n\nWho the user is: name, role, location, long-lived context.\n\n",
+  "preferences.md": "# Preferences\n\nHow agents should behave: style, tools, conventions.\n\n",
+  "environment.md": "# Environment\n\nMachines, services, accounts and conventions agents should know.\n\n",
+};
+
+export const isInitialized = (ctx: Ctx) => existsSync(paths(ctx).config);
+
+/** Create the store: a private git repo with the spec layout. Safe to run twice. */
+export function init(ctx: Ctx): { created: boolean } {
+  const p = paths(ctx);
+  const created = !isInitialized(ctx);
+  for (const d of [ctx.store, p.facts, dirname(p.inbox), p.meta, p.state]) mkdirSync(d, { recursive: true });
+  chmodSync(ctx.store, 0o700);
+  const writeIfMissing = (path: string, content: string) => {
+    if (!existsSync(path)) writeFileSync(path, content, { mode: 0o600 });
+  };
+  writeIfMissing(p.config, DEFAULT_CONFIG_TOML);
+  writeIfMissing(join(ctx.store, ".gitignore"), GITIGNORE);
+  writeIfMissing(join(ctx.store, ".gitattributes"), GITATTRIBUTES);
+  for (const [name, body] of Object.entries(SEED_FILES)) writeIfMissing(join(p.facts, name), body);
+  writeIfMissing(p.ledger, "");
+  writeIfMissing(p.tombstones, "");
+  if (!existsSync(join(ctx.store, ".git"))) git(ctx.store, ["init", "-q"]);
+  commit(ctx.store, "memplane: init store");
+  return { created };
+}
+
+function walk(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+    d.isDirectory() ? walk(join(dir, d.name)) : d.name.endsWith(".md") ? [join(dir, d.name)] : [],
+  );
+}
+
+/** Every fact line in facts/**\/*.md. `file` is relative to facts/ with forward slashes. */
+export function loadFacts(ctx: Ctx): Fact[] {
+  const root = paths(ctx).facts;
+  return walk(root).flatMap((abs) => parseFacts(readFileSync(abs, "utf8"), relative(root, abs).split(sep).join("/")));
+}
+
+export interface Loaded {
+  candidates: Candidate[];
+  states: Map<string, FactState>;
+  /** Facts typed straight into the Markdown with no ledger entry yet (registered as user-stated on sync). */
+  unregistered: Fact[];
+  /** Facts whose text was edited by hand since their last ledger event. */
+  edited: Fact[];
+}
+
+export function loadCandidates(ctx: Ctx): Loaded {
+  const states = fold(readLedger(paths(ctx).ledger));
+  const unregistered: Fact[] = [];
+  const edited: Fact[] = [];
+  const candidates: Candidate[] = [];
+  for (const f of loadFacts(ctx)) {
+    let s = states.get(f.id);
+    if (!s) {
+      unregistered.push(f);
+      s = fold([{ v: 0, id: f.id, op: "add", at: now(), by: "user", via: "edit", trust: "user-stated" }]).get(f.id);
+      if (!s) continue;
+    } else {
+      const lastHash = [...s.events].reverse().find((e) => e.hash)?.hash;
+      if (lastHash && lastHash !== sha(f.text)) edited.push(f);
+    }
+    candidates.push({ id: f.id, text: f.text, state: s, file: f.file, tags: f.tags });
+  }
+  return { candidates, states, unregistered, edited };
+}
+
+/** Append ledger events for hand-made changes to the Markdown. */
+export function registerEdits(ctx: Ctx): number {
+  const { unregistered, edited } = loadCandidates(ctx);
+  const ledger = paths(ctx).ledger;
+  for (const f of unregistered)
+    appendEvent(ledger, {
+      v: 0,
+      id: f.id,
+      op: "add",
+      at: now(),
+      by: "user",
+      via: "edit",
+      trust: "user-stated",
+      hash: sha(f.text),
+      source: { kind: "fact-file", path: `facts/${f.file}` },
+    });
+  for (const f of edited)
+    appendEvent(ledger, { v: 0, id: f.id, op: "update", at: now(), by: "user", via: "edit", hash: sha(f.text) });
+  return unregistered.length + edited.length;
+}
+
+export interface AddOptions {
+  trust: Trust;
+  by: string;
+  via: string;
+  file?: string; // relative to facts/, default "general.md"
+  scope?: string;
+  priority?: Priority;
+  tags?: string[];
+  source?: LedgerEvent["source"];
+}
+
+const clean = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** Add a fact. Returns the existing id if the same text is already stored. */
+export function addFact(ctx: Ctx, text: string, o: AddOptions): string {
+  const t = clean(text);
+  if (!t) throw new Error("A fact cannot be empty.");
+  const existing = loadCandidates(ctx).candidates.find((c) => !c.state.forgotten && clean(c.text) === t);
+  if (existing) return existing.id;
+
+  const id = newFactId();
+  const rel = o.file ?? "general.md";
+  const abs = join(paths(ctx).facts, rel);
+  mkdirSync(dirname(abs), { recursive: true });
+  const title = rel.replace(/\.md$/, "").split("/").pop() ?? "Facts";
+  const current = existsSync(abs) ? readFileSync(abs, "utf8") : `# ${title[0].toUpperCase()}${title.slice(1)}\n\n`;
+  const line = renderFact({ id, text: t, tags: o.tags ?? [] });
+  writeFileSync(abs, `${current}${current.endsWith("\n") ? "" : "\n"}${line}\n`, { mode: 0o600 });
+  appendEvent(paths(ctx).ledger, {
+    v: 0,
+    id,
+    op: "add",
+    at: now(),
+    by: o.by,
+    via: o.via,
+    trust: o.trust,
+    scope: o.scope ?? "global",
+    priority: o.priority ?? "normal",
+    hash: sha(t),
+    source: o.source,
+  });
+  return id;
+}
+
+export function tombstoneHashes(ctx: Ctx): Set<string> {
+  const p = paths(ctx).tombstones;
+  if (!existsSync(p)) return new Set();
+  return new Set(
+    readFileSync(p, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => (JSON.parse(l) as { hash: string }).hash),
+  );
+}
+
+/** Forget a fact everywhere: remove its line, record a tombstone, append a terminal ledger event. */
+export function forget(ctx: Ctx, id: string, by: string): string | null {
+  const fact = loadFacts(ctx).find((f) => f.id === id);
+  if (!fact) return null;
+  const abs = join(paths(ctx).facts, fact.file);
+  const lines = readFileSync(abs, "utf8").split("\n");
+  lines.splice(fact.line - 1, 1);
+  writeFileSync(abs, lines.join("\n"), { mode: 0o600 });
+  const at = now();
+  appendEvent(paths(ctx).ledger, { v: 0, id, op: "forget", at, by, via: "cli", hash: sha(fact.text) });
+  writeFileSync(paths(ctx).tombstones, `${JSON.stringify({ id, hash: sha(fact.text), at })}\n`, {
+    flag: "a",
+    mode: 0o600,
+  });
+  return fact.text;
+}
+
+export function why(ctx: Ctx, id: string) {
+  const fact = loadFacts(ctx).find((f) => f.id === id);
+  const state = fold(readLedger(paths(ctx).ledger)).get(id);
+  if (!fact && !state) return null;
+  return {
+    id,
+    text: fact?.text ?? "(not in any fact file)",
+    file: fact ? `facts/${fact.file}:${fact.line}` : null,
+    trust: state?.trust ?? "user-stated (not yet registered; run sync)",
+    scope: state?.scope ?? "global",
+    priority: state?.priority ?? "normal",
+    forgotten: state?.forgotten ?? false,
+    demotedFor: state ? [...state.demotedFor] : [],
+    events: state?.events ?? [],
+  };
+}
+
+// ---------- inbox ----------
+
+export interface InboxItem {
+  cid: string;
+  kind: "fact" | "forget";
+  text?: string;
+  id?: string;
+  by: string;
+  via: string;
+  reasons: string[];
+  at: string;
+  source?: LedgerEvent["source"];
+}
+
+export function listInbox(ctx: Ctx): InboxItem[] {
+  const p = paths(ctx).inbox;
+  if (!existsSync(p)) return [];
+  return readFileSync(p, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as InboxItem);
+}
+
+function saveInbox(ctx: Ctx, items: InboxItem[]) {
+  writeFileSync(paths(ctx).inbox, items.map((i) => `${JSON.stringify(i)}\n`).join(""), { mode: 0o600 });
+}
+
+export function enqueue(ctx: Ctx, item: Omit<InboxItem, "cid" | "at">): InboxItem {
+  const items = listInbox(ctx);
+  const dup = items.find((i) => i.kind === item.kind && i.text === item.text && i.id === item.id);
+  if (dup) return dup;
+  const full: InboxItem = { ...item, cid: `c${newFactId().slice(1, 11)}`, at: now() };
+  saveInbox(ctx, [...items, full]);
+  return full;
+}
+
+export function resolveInbox(ctx: Ctx, cid: string, approve: boolean): InboxItem | null {
+  const items = listInbox(ctx);
+  const item = items.find((i) => i.cid === cid);
+  if (!item) return null;
+  if (approve && item.kind === "fact" && item.text)
+    addFact(ctx, item.text, {
+      trust: "user-confirmed",
+      by: item.by,
+      via: "inbox",
+      file: agentFile(item.by),
+      source: item.source,
+    });
+  if (approve && item.kind === "forget" && item.id) forget(ctx, item.id, "user");
+  saveInbox(
+    ctx,
+    items.filter((i) => i.cid !== cid),
+  );
+  return item;
+}
+
+const agentFile = (by: string) => (by.startsWith("agent:") ? `from-${by.slice(6)}.md` : "general.md");
+
+/** Screen a fact from an agent or tool; accept it or queue it for review. */
+export function propose(
+  ctx: Ctx,
+  cfg: Config,
+  text: string,
+  o: { by: string; via: string; trust?: Trust; source?: LedgerEvent["source"] },
+): { status: "accepted" | "quarantined"; id?: string; cid?: string; reasons: string[] } {
+  const trust = o.trust ?? "agent-inferred";
+  const s = screen(text);
+  if (decide(trust, s, cfg.policy) === "accept") {
+    const id = addFact(ctx, text, { trust, by: o.by, via: o.via, file: agentFile(o.by), source: o.source });
+    return { status: "accepted", id, reasons: [] };
+  }
+  const reasons = s.reasons.length ? s.reasons : [`trust:${trust}`];
+  const item = enqueue(ctx, { kind: "fact", text: clean(text), by: o.by, via: o.via, reasons, source: o.source });
+  return { status: "quarantined", cid: item.cid, reasons };
+}
