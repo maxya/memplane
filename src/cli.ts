@@ -122,7 +122,7 @@ inbox
     if (!items.length) return console.log("Inbox is empty.");
     for (const i of items)
       console.log(
-        `${i.cid}  ${i.kind === "fact" ? i.text : `forget ${i.id}`}  (from ${i.by} via ${i.via}; ${i.reasons.join(", ")})`,
+        `${i.cid}  ${i.kind === "fact" ? i.text : i.kind === "update" ? `update ${i.id} -> ${i.text}` : `forget ${i.id}`}  (from ${i.by} via ${i.via}; ${i.reasons.join(", ")})`,
       );
   });
 inbox

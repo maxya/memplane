@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Adapter, TargetFile } from "../adapters/types.js";
 import { type Candidate, compile, cost } from "../core/compile.js";
+import { pairEdits } from "../core/pair.js";
 import { sha, writeAtomic } from "./fsutil.js";
 
 /** Persisted per target file in .memplane/state/<target>.json */
@@ -16,6 +17,7 @@ export const emptyFileState = (): FileState => ({ projected: {}, seen: [] });
 export interface SyncResult {
   harvested: string[]; // new agent-authored entries -> candidate facts
   demoted: string[]; // fact ids the agent removed -> demote for this target only
+  updated: { id: string; text: string }[]; // our entries the agent edited in place -> propose an update
   forgotten: string[]; // agent entries removed because the user forgot them
   written: string[]; // fact ids now projected
   dropped: string[]; // eligible but over budget
@@ -72,23 +74,51 @@ export function syncFile(
   }
 
   // 2. Ours that disappeared: the agent compacted or deleted them. Demote, don't forget.
-  const demoted = [...projected.values()].filter((id) => !stillOurs.has(id));
-
-  // 3. Compile into the space the agent's own entries leave, capped at our share.
-  const sep = file.budget.separator;
-  const theirsCost = theirs.reduce((n, e, i) => n + cost(e, file.budget.unit) + (i ? sep : 0), 0);
-  const ourMax = Math.min(file.budget.max, Math.floor(file.budget.max * opts.shareOfBudget) + theirsCost);
-  // Compare whitespace-normalized text: a multi-line agent entry is stored as one line in the store.
-  const theirsText = new Set(theirs.map(flat));
-  const pool = candidates.filter((c) => !demoted.includes(c.id) && !theirsText.has(flat(adapter.format(c.text))));
-  const { included, dropped } = compile(
-    pool,
-    adapter.name,
-    scopes,
-    { ...file.budget, max: ourMax },
-    (c) => adapter.format(c.text),
-    theirsCost,
+  //    Unless the agent edited one in place: then pair the new text with the fact (an update, not a demote).
+  const byId = new Map(candidates.map((c) => [c.id, c]));
+  const gone = [...projected.values()].filter((id) => !stillOurs.has(id));
+  const updated = pairEdits(
+    gone.flatMap((id) => {
+      const c = byId.get(id);
+      return c ? [{ id, text: adapter.format(c.text) }] : [];
+    }),
+    harvested,
   );
+  const editedIds = new Map(updated.map((u) => [u.id, u.text]));
+  const editedTexts = new Set(updated.map((u) => u.text));
+  const demoted = gone.filter((id) => !editedIds.has(id));
+  for (const t of editedTexts) {
+    harvested.splice(harvested.indexOf(t), 1);
+    theirs.splice(theirs.indexOf(t), 1);
+  }
+
+  // 3. Compile into the space the agent's own entries leave, capped at our share. An edited entry is projected
+  //    as the agent wrote it; if it no longer fits our share it stays in the file as theirs (never deleted).
+  const sep = file.budget.separator;
+  const compileFor = (theirsNow: string[]) => {
+    const theirsCost = theirsNow.reduce((n, e, i) => n + cost(e, file.budget.unit) + (i ? sep : 0), 0);
+    const ourMax = Math.min(file.budget.max, Math.floor(file.budget.max * opts.shareOfBudget) + theirsCost);
+    // Compare whitespace-normalized text: a multi-line agent entry is stored as one line in the store.
+    const theirsText = new Set(theirsNow.map(flat));
+    const pool = candidates
+      .filter((c) => !demoted.includes(c.id))
+      .map((c) => (editedIds.has(c.id) ? { ...c, text: editedIds.get(c.id) ?? c.text } : c))
+      .filter((c) => !theirsText.has(flat(adapter.format(c.text))));
+    return compile(
+      pool,
+      adapter.name,
+      scopes,
+      { ...file.budget, max: ourMax },
+      (c) => adapter.format(c.text),
+      theirsCost,
+    );
+  };
+  let { included, dropped } = compileFor(theirs);
+  const droppedEdits = dropped.filter((c) => editedIds.has(c.id));
+  if (droppedEdits.length) {
+    theirs.push(...droppedEdits.map((c) => adapter.format(c.text)));
+    ({ included, dropped } = compileFor(theirs));
+  }
 
   // 4. Write atomically (only if something changed), then record what we projected.
   const ours = included.map((c) => adapter.format(c.text));
@@ -106,6 +136,7 @@ export function syncFile(
     result: {
       harvested,
       demoted,
+      updated,
       forgotten,
       written: included.map((c) => c.id),
       dropped: dropped.map((c) => c.id),

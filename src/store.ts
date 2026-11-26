@@ -162,6 +162,57 @@ export function addFact(ctx: Ctx, text: string, o: AddOptions): string {
   return id;
 }
 
+/**
+ * Replace a fact's text in its Markdown file (id and tags kept) and append an `update` event.
+ * Returns false if the fact is not in any fact file (e.g. it was forgotten meanwhile).
+ */
+export function updateFact(
+  ctx: Ctx,
+  id: string,
+  text: string,
+  o: { by: string; via: string; trust?: Trust; source?: LedgerEvent["source"] },
+): boolean {
+  const t = clean(text);
+  const fact = loadFacts(ctx).find((f) => f.id === id);
+  if (!fact || !t) return false;
+  const abs = join(paths(ctx).facts, fact.file);
+  const lines = readFileSync(abs, "utf8").split("\n");
+  const cr = lines[fact.line - 1].endsWith("\r") ? "\r" : "";
+  lines[fact.line - 1] = `${renderFact({ id, text: t, tags: fact.tags })}${cr}`;
+  writeFileSync(abs, lines.join("\n"), { mode: 0o600 });
+  appendEvent(paths(ctx).ledger, {
+    v: 0,
+    id,
+    op: "update",
+    at: now(),
+    by: o.by,
+    via: o.via,
+    ...(o.trust ? { trust: o.trust } : {}),
+    hash: sha(t),
+    source: o.source,
+  });
+  return true;
+}
+
+/** Screen an agent's in-place edit of a fact; apply it as an update or queue it for review. */
+export function proposeUpdate(
+  ctx: Ctx,
+  cfg: Config,
+  id: string,
+  text: string,
+  o: { by: string; via: string; source?: LedgerEvent["source"] },
+): { status: "accepted" | "quarantined" | "missing"; cid?: string; reasons: string[] } {
+  const trust: Trust = "agent-inferred";
+  const s = screen(text);
+  if (decide(trust, s, cfg.policy) === "accept")
+    return updateFact(ctx, id, text, { ...o, trust })
+      ? { status: "accepted", reasons: [] }
+      : { status: "missing", reasons: [] };
+  const reasons = s.reasons.length ? s.reasons : [`trust:${trust}`];
+  const item = enqueue(ctx, { kind: "update", id, text: clean(text), by: o.by, via: o.via, reasons, source: o.source });
+  return { status: "quarantined", cid: item.cid, reasons };
+}
+
 export function tombstoneHashes(ctx: Ctx): Set<string> {
   const p = paths(ctx).tombstones;
   if (!existsSync(p)) return new Set();
@@ -211,7 +262,7 @@ export function why(ctx: Ctx, id: string) {
 
 export interface InboxItem {
   cid: string;
-  kind: "fact" | "forget";
+  kind: "fact" | "forget" | "update";
   text?: string;
   id?: string;
   by: string;
@@ -258,6 +309,8 @@ export function resolveInbox(ctx: Ctx, cid: string, approve: boolean): InboxItem
       source: item.source,
     });
   if (approve && item.kind === "forget" && item.id) forget(ctx, item.id, "user");
+  if (approve && item.kind === "update" && item.id && item.text)
+    updateFact(ctx, item.id, item.text, { by: item.by, via: "inbox", trust: "user-confirmed", source: item.source });
   saveInbox(
     ctx,
     items.filter((i) => i.cid !== cid),

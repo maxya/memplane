@@ -7,7 +7,7 @@ import type { Candidate } from "../core/compile.js";
 import { appendEvent } from "../core/ledger.js";
 import { isProfileFile } from "../core/roles.js";
 import { type Ctx, paths } from "../paths.js";
-import { isInitialized, loadCandidates, propose, registerEdits, tombstoneHashes } from "../store.js";
+import { isInitialized, loadCandidates, propose, proposeUpdate, registerEdits, tombstoneHashes } from "../store.js";
 import { emptyFileState, type FileState, syncFile } from "./engine.js";
 import { ConflictError } from "./fsutil.js";
 import { commit } from "./git.js";
@@ -122,6 +122,15 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
               });
               if (res.status === "accepted") acceptedThisPass++;
               else quarantined++;
+            }
+            for (const u of r.updated) {
+              const res = proposeUpdate(ctx, cfg, u.id, u.text, {
+                by: `agent:${adapter.name}`,
+                via: "harvest",
+                source: { kind: "native-file", path: file.path },
+              });
+              if (res.status === "accepted") acceptedThisPass++;
+              else if (res.status === "quarantined") quarantined++;
             }
             for (const id of r.demoted)
               appendEvent(p.ledger, {

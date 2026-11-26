@@ -50,7 +50,10 @@ a compiler decides what goes where, and the MCP server reads a rebuildable index
 Projected entries carry no ids or comments. memplane recognizes its own entries by a hash of their
 text stored in `.memplane/state/<target>.json`. This costs none of an agent's budget and keeps the
 agent's view of its memory clean. The trade-off: an in-place edit by the agent looks like "ours
-removed + theirs added" (see the edited-entry pairing task in TASKS.md).
+removed + theirs added". memplane pairs the two when their token Jaccard similarity is above 0.6
+(`src/core/pair.ts`) and proposes an `update` of the same fact instead of a demote plus a new fact.
+The update is screened like any harvest: if it fails, it waits in the inbox (kind `update`) and the
+agent's file shows the approved text again on the next sync.
 
 ## Modules
 
