@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { blockAdapter, splitBlock } from "./block.js";
 import { hermes } from "./hermes.js";
@@ -66,6 +66,66 @@ export const openclaw = blockAdapter({
   },
 });
 
-export const ADAPTERS: Adapter[] = [claudeCode, codex, hermes, openclaw];
+/**
+ * Gemini CLI (https://geminicli.com/docs/cli/gemini-md): loads the global context file ~/.gemini/GEMINI.md every
+ * session; `context.fileName` in ~/.gemini/settings.json can rename it (string or list; the first name is used).
+ * Its memory tool edits Markdown memory files directly (https://geminicli.com/docs/tools/memory).
+ * Harvest: bullets under a "Gemini Added Memories" heading outside our block, read-only.
+ * TODO(verify): that heading (older versions used it; current docs name no section) and the per-project private
+ * memory folder, whose location the docs do not give.
+ */
+const geminiDir = (home: string, path?: string) => path ?? join(home, ".gemini");
+
+/** A plain file name only: anything with a path separator or `..` is ignored (no writes outside ~/.gemini). */
+const plainName = (n: unknown): n is string =>
+  typeof n === "string" && n.length > 0 && !/[/\\]/.test(n) && n !== "." && n !== ".." && !n.includes("..");
+
+export function geminiContextFile(dir: string): string {
+  const p = join(dir, "settings.json");
+  if (existsSync(p)) {
+    try {
+      const fileName = (JSON.parse(readFileSync(p, "utf8")) as { context?: { fileName?: unknown } }).context?.fileName;
+      const first = Array.isArray(fileName) ? fileName[0] : fileName;
+      if (plainName(first)) return join(dir, first);
+    } catch {
+      // unreadable settings: Gemini's default name
+    }
+  }
+  return join(dir, "GEMINI.md");
+}
+
+/** Bullets under a "Gemini Added Memories" heading (up to the next heading), outside memplane's block. */
+export function parseGeminiMemories(content: string): string[] {
+  const { before, after } = splitBlock(content);
+  const out: string[] = [];
+  for (const part of [before, after]) {
+    let inSection = false;
+    const lines: string[] = [];
+    for (const line of part.split(/\r?\n/)) {
+      const h = /^#{1,6}\s+(.*)$/.exec(line);
+      if (h) {
+        inSection = /gemini added memories/i.test(h[1]);
+        continue;
+      }
+      if (inSection) lines.push(line);
+    }
+    out.push(...parseBullets(lines.join("\n")));
+  }
+  return out;
+}
+
+export const geminiCli = blockAdapter({
+  name: "gemini-cli",
+  detect: (home, cfg) => existsSync(geminiDir(home, cfg?.path)),
+  files: (home, cfg) => [{ path: geminiContextFile(geminiDir(home, cfg?.path)), role: "all", maxChars: 4000 }],
+  sources: (home, cfg) => {
+    const path = geminiContextFile(geminiDir(home, cfg?.path));
+    return existsSync(path)
+      ? [{ path, parse: (c: string) => ({ role: "memory" as const, entries: parseGeminiMemories(c) }) }]
+      : [];
+  },
+});
+
+export const ADAPTERS: Adapter[] = [claudeCode, codex, hermes, openclaw, geminiCli];
 
 export const adapterByName = (name: string) => ADAPTERS.find((a) => a.name === name);

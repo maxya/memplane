@@ -41,6 +41,11 @@ share_of_budget = 0.5   # leave half of Hermes's memory for its own learning
 enabled = true
 share_of_budget = 1.0
 # path = "~/.openclaw/workspace"
+
+[targets.gemini-cli]
+enabled = true
+share_of_budget = 1.0
+# path = "~/.gemini"    # GEMINI.md, or the first context.fileName in settings.json
 `;
 
 const DEFAULT_TARGET: TargetConfig = { enabled: true, share_of_budget: 1.0 };

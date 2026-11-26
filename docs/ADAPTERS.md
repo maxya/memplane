@@ -14,6 +14,8 @@ real install before v0.1 (see TASKS.md).
 | Claude Code | `~/.claude/CLAUDE.md`, project `CLAUDE.md`, auto-memory `MEMORY.md` index (first 200 lines or 25 KB) | memplane defaults to 4,000 chars | Managed block in `~/.claude/CLAUDE.md` | Edits inside our block; auto memory topic files read-only (`user` type -> profile, `feedback`/untyped -> memory; `project`/`reference` and the `MEMORY.md` index skipped); `autoMemoryDirectory` from `~/.claude/settings.json` | Verified |
 | Codex | `$CODEX_HOME/AGENTS.override.md` if present, else `AGENTS.md`, then project files | 32 KiB total (`project_doc_max_bytes`); memplane defaults to 4,000 chars | Managed block in `$CODEX_HOME/AGENTS.md` | Edits inside our block; bullets in `memories/memory_summary.md`, `memories/MEMORY.md` and any `memories_v2/**/*.md`, read-only (contents TODO(verify)) | Verified; `doctor` warns if an override file hides AGENTS.md |
 
+| Gemini CLI | `~/.gemini/GEMINI.md` (global), project and just-in-time `GEMINI.md` files; `context.fileName` in `~/.gemini/settings.json` renames them | No documented cap; memplane defaults to 4,000 chars | Managed block in the global file (first `context.fileName`, if set; only a plain file name is accepted) | Edits inside our block; bullets under a `Gemini Added Memories` heading outside it (TODO(verify): heading) | Paths from docs; fixture SYNTHETIC |
+
 ## Read-only sources
 
 `Adapter.sources()` lists files memplane reads but never writes (invariant 10). Each sync harvests new bullet
@@ -54,3 +56,4 @@ Everything outside the two comment lines belongs to the user and is never read a
 - Claude Code: https://code.claude.com/docs/en/memory
 - Codex AGENTS.md: https://developers.openai.com/codex/guides/agents-md
 - Codex memories: https://learn.chatgpt.com/docs/customization/memories
+- Gemini CLI: https://geminicli.com/docs/cli/gemini-md and https://geminicli.com/docs/tools/memory

@@ -4,10 +4,13 @@ import { join } from "node:path";
 import type { Ctx } from "../src/paths.js";
 
 /** A throwaway HOME with all four agents "installed". Never point tests at the real home directory. */
-export function fakeHome(opts: { agents?: ("claude-code" | "codex" | "hermes" | "openclaw")[] } = {}): Ctx {
+export type Agent = "claude-code" | "codex" | "hermes" | "openclaw" | "gemini-cli" | "opencode";
+
+export function fakeHome(opts: { agents?: Agent[] } = {}): Ctx {
   delete process.env.HERMES_HOME;
   delete process.env.CODEX_HOME;
   delete process.env.MEMPLANE_HOME;
+  delete process.env.XDG_CONFIG_HOME;
   const home = mkdtempSync(join(tmpdir(), "memplane-home-"));
   const agents = opts.agents ?? ["claude-code", "codex", "hermes", "openclaw"];
   if (agents.includes("claude-code")) {
@@ -17,6 +20,8 @@ export function fakeHome(opts: { agents?: ("claude-code" | "codex" | "hermes" | 
   if (agents.includes("codex")) mkdirSync(join(home, ".codex"), { recursive: true });
   if (agents.includes("hermes")) mkdirSync(join(home, ".hermes", "memories"), { recursive: true });
   if (agents.includes("openclaw")) mkdirSync(join(home, ".openclaw", "workspace"), { recursive: true });
+  if (agents.includes("gemini-cli")) mkdirSync(join(home, ".gemini"), { recursive: true });
+  if (agents.includes("opencode")) mkdirSync(join(home, ".config", "opencode"), { recursive: true });
   return { home, store: join(home, ".memplane") };
 }
 
@@ -27,4 +32,6 @@ export const files = (ctx: Ctx) => ({
   hermesMemory: join(ctx.home, ".hermes", "memories", "MEMORY.md"),
   openclawUser: join(ctx.home, ".openclaw", "workspace", "USER.md"),
   openclawMemory: join(ctx.home, ".openclaw", "workspace", "MEMORY.md"),
+  gemini: join(ctx.home, ".gemini", "GEMINI.md"),
+  opencode: join(ctx.home, ".config", "opencode", "AGENTS.md"),
 });

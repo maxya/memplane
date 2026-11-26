@@ -118,7 +118,10 @@ program
   .command("sync")
   .description("harvest from and project into every enabled agent")
   .option("-n, --dry-run", "show what would change; write nothing")
-  .option("-t, --target <names...>", "only these targets (claude-code, codex, hermes, openclaw)")
+  .option(
+    "-t, --target <names...>",
+    "only these targets (claude-code, codex, hermes, openclaw, gemini-cli, opencode, cursor)",
+  )
   .action((o: { dryRun?: boolean; target?: string[] }) => {
     const r = runSync(ctx, { dryRun: o.dryRun, only: o.target });
     for (const t of r.reports) {
