@@ -15,6 +15,9 @@ Nothing here stops the work. Each item says exactly what is needed.
   whether it still saves under a `## Gemini Added Memories` heading.
 - **OpenCode file (phase 2).** A scrubbed real `~/.config/opencode/AGENTS.md`, and whether OpenCode honors
   `XDG_CONFIG_HOME` (memplane assumes it does).
+- **ChatGPT export (phase 2).** OpenAI documents no export format for saved memories. Paste what ChatGPT gives you
+  for "list everything you remember about me, one per line, in a code block" (scrubbed) so the parser can be
+  checked against it; today's fixture is the Portable Memory reference sample.
 - **Codex `memories_v2/` layout.** Not documented (https://learn.chatgpt.com/docs/customization/memories says only
   "generated summaries and supporting evidence"). memplane harvests `*.md` bullet lines from it read-only.
   Need: `ls -R ~/.codex/memories_v2` from a real install.

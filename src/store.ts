@@ -499,13 +499,20 @@ export function propose(
   ctx: Ctx,
   cfg: Config,
   text: string,
-  o: { by: string; via: string; trust?: Trust; source?: LedgerEvent["source"]; role?: "profile" | "memory" | "all" },
+  o: {
+    by: string;
+    via: string;
+    trust?: Trust;
+    source?: LedgerEvent["source"];
+    role?: "profile" | "memory" | "all";
+    tags?: string[];
+  },
 ): { status: "accepted" | "quarantined"; id?: string; created?: boolean; cid?: string; reasons: string[] } {
   const trust = o.trust ?? "agent-inferred";
   const s = screenFor(ctx, text);
   const file = harvestFile(o.by, o.role);
   if (decide(trust, s, cfg.policy) === "accept") {
-    const { id, created } = addFactEx(ctx, text, { trust, by: o.by, via: o.via, file, source: o.source });
+    const { id, created } = addFactEx(ctx, text, { trust, by: o.by, via: o.via, file, source: o.source, tags: o.tags });
     return { status: "accepted", id, created, reasons: [] };
   }
   const reasons = s.reasons.length ? s.reasons : [`trust:${trust}`];

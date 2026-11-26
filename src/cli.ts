@@ -1,9 +1,11 @@
 import "./quiet.js";
+import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { loadConfig } from "./config.js";
 import type { Priority } from "./core/ledger.js";
 import { findSecrets } from "./core/secrets.js";
 import { doctor } from "./doctor.js";
+import { importChatGPT } from "./import.js";
 import { openIndex } from "./index/build.js";
 import { serve } from "./mcp/server.js";
 import { defaultCtx, paths } from "./paths.js";
@@ -165,6 +167,25 @@ program
     };
     process.on("SIGINT", stop);
     process.on("SIGTERM", stop);
+  });
+
+program
+  .command("import")
+  .description("import memories from another tool: chatgpt (the memory-export text ChatGPT gives you)")
+  .argument("<format>", "chatgpt")
+  .argument("[file]", "file to read; stdin if omitted")
+  .option("-n, --dry-run", "show how many memories were found; write nothing")
+  .action((format: string, file: string | undefined, o: { dryRun?: boolean }) => {
+    if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
+    if (format !== "chatgpt") return fail(`Unknown import format "${format}". Supported: chatgpt.`);
+    const text = readFileSync(file ?? 0, "utf8");
+    const r = importChatGPT(ctx, loadConfig(paths(ctx).config, ctx.home), text, { dryRun: o.dryRun, source: file });
+    console.log(
+      o.dryRun
+        ? `Found ${r.found} memories (dry run, nothing written).`
+        : `Found ${r.found} memories: ${r.accepted} added (or already known), ${r.quarantined} sent to the inbox.`,
+    );
+    if (!o.dryRun) console.log("Run `memplane sync` to project them into your agents.");
   });
 
 const inbox = program.command("inbox").description("review quarantined facts and forget requests");

@@ -17,6 +17,12 @@ real install before v0.1 (see TASKS.md).
 | Gemini CLI | `~/.gemini/GEMINI.md` (global), project and just-in-time `GEMINI.md` files; `context.fileName` in `~/.gemini/settings.json` renames them | No documented cap; memplane defaults to 4,000 chars | Managed block in the global file (first `context.fileName`, if set; only a plain file name is accepted) | Edits inside our block; bullets under a `Gemini Added Memories` heading outside it (TODO(verify): heading) | Paths from docs; fixture SYNTHETIC |
 | OpenCode | `~/.config/opencode/AGENTS.md`, then project `AGENTS.md` files; **without the global file it reads `~/.claude/CLAUDE.md`** | No documented cap; memplane defaults to 4,000 chars | Managed block in `~/.config/opencode/AGENTS.md` **only if it exists** (or `create = true`); otherwise OpenCode already gets memplane's block through `~/.claude/CLAUDE.md`, and `doctor` says so | Edits inside our block | Paths from docs; `XDG_CONFIG_HOME` TODO(verify); fixture SYNTHETIC |
 
+## Imports
+
+| Source | Command | Format | Trust |
+| --- | --- | --- | --- |
+| ChatGPT saved memories | `memplane import chatgpt [file]` (stdin if no file) | The memory-export text ChatGPT, Claude and Gemini produce for the standard export prompt (`[date] - memory`, in a code block; parser matches the Portable Memory reference fixture). OpenAI documents no export format: TODO(verify) with a real export | `agent-inferred`, `by: agent:chatgpt`, `via: import`, screened; a section heading becomes a tag |
+
 ## Read-only sources
 
 `Adapter.sources()` lists files memplane reads but never writes (invariant 10). Each sync harvests new bullet
