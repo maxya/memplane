@@ -1,15 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ADAPTERS } from "../adapters/agents.js";
+import type { SourceFile } from "../adapters/sources.js";
 import type { Role } from "../adapters/types.js";
-import { loadConfig, targetConfig } from "../config.js";
+import { type Config, loadConfig, targetConfig } from "../config.js";
 import type { Candidate } from "../core/compile.js";
 import { appendEvent } from "../core/ledger.js";
 import { isProfileFile } from "../core/roles.js";
 import { type Ctx, paths } from "../paths.js";
 import { isInitialized, loadCandidates, propose, proposeUpdate, registerEdits, tombstoneHashes } from "../store.js";
 import { emptyFileState, type FileState, syncFile } from "./engine.js";
-import { ConflictError } from "./fsutil.js";
+import { ConflictError, sha } from "./fsutil.js";
 import { commit } from "./git.js";
 
 export interface TargetReport {
@@ -23,6 +24,8 @@ export interface TargetReport {
   dropped: number;
   changed: boolean;
   skipped?: string;
+  /** A read-only harvest source, not a projection target. */
+  source?: boolean;
 }
 
 export interface SyncReport {
@@ -87,6 +90,19 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
         }
         const statePath = join(p.state, `${adapter.name}.json`);
         const state = readState(statePath);
+
+        // Read-only sources: harvest new entries once (pass 1), never write to the files.
+        if (pass === 1)
+          for (const src of adapter.sources?.(ctx.home, tcfg) ?? []) {
+            const r = harvestSource(ctx, cfg, adapter.name, src, state, tomb, opts.dryRun ?? false);
+            acceptedThisPass += r.accepted;
+            reports.set(`${adapter.name}:source:${src.path}`, {
+              ...blank(adapter.name, src.path),
+              harvested: r.harvested,
+              quarantined: r.quarantined,
+              source: true,
+            });
+          }
 
         for (const file of adapter.files(ctx.home, tcfg)) {
           const key = `${adapter.name}:${file.path}`;
@@ -181,6 +197,62 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
     }
     return { reports: [...reports.values()], skippedTargets, commit: sha };
   });
+}
+
+/** Harvest one read-only source file. State key `source:<path>` keeps the hashes already seen. */
+function harvestSource(
+  ctx: Ctx,
+  cfg: Config,
+  agent: string,
+  src: SourceFile,
+  state: Record<string, FileState>,
+  tomb: Set<string>,
+  dryRun: boolean,
+): { harvested: number; accepted: number; quarantined: number } {
+  const out = { harvested: 0, accepted: 0, quarantined: 0 };
+  if (!existsSync(src.path)) return out;
+  let content: string;
+  try {
+    content = readFileSync(src.path, "utf8");
+  } catch {
+    return out; // unreadable: skip quietly, it is not ours
+  }
+  const parsed = src.parse(content);
+  if (!parsed) return out;
+  const key = `source:${src.path}`;
+  const fs = state[key] ?? emptyFileState();
+  const seen = new Set(fs.seen);
+  for (const entry of parsed.entries) {
+    const h = sha(entry);
+    if (seen.has(h) || tomb.has(h)) continue;
+    seen.add(h);
+    out.harvested++;
+    if (dryRun) continue;
+    const res = propose(ctx, cfg, entry, {
+      by: `agent:${agent}`,
+      via: "harvest",
+      role: parsed.role,
+      source: { kind: "native-file", path: src.path },
+    });
+    if (res.status === "quarantined") {
+      out.quarantined++;
+      continue;
+    }
+    out.accepted++;
+    // The agent already has this fact natively: don't project a second copy into its own files.
+    if (res.created && res.id)
+      appendEvent(paths(ctx).ledger, {
+        v: 0,
+        id: res.id,
+        op: "demote",
+        at: new Date().toISOString(),
+        by: `agent:${agent}`,
+        via: "harvest",
+        target: agent,
+      });
+  }
+  if (!dryRun) state[key] = { projected: {}, seen: [...seen] };
+  return out;
 }
 
 const blank = (target: string, file: string): TargetReport => ({

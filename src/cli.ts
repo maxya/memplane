@@ -98,6 +98,13 @@ program
   .action((o: { dryRun?: boolean; target?: string[] }) => {
     const r = runSync(ctx, { dryRun: o.dryRun, only: o.target });
     for (const t of r.reports) {
+      if (t.source) {
+        if (t.harvested)
+          console.log(
+            `${t.target.padEnd(12)} read     ${t.harvested} harvested${t.quarantined ? `, ${t.quarantined} quarantined` : ""}  ${t.file}`,
+          );
+        continue;
+      }
       const parts = [`${t.written} projected`, `${t.harvested} harvested`];
       if (t.quarantined) parts.push(`${t.quarantined} quarantined`);
       if (t.demoted) parts.push(`${t.demoted} demoted`);

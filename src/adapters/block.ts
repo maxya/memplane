@@ -65,6 +65,7 @@ export function blockAdapter(opts: {
   name: string;
   detect: (home: string, cfg?: TargetConfig) => boolean;
   files: (home: string, cfg?: TargetConfig) => { path: string; role: Role; maxChars: number }[];
+  sources?: Adapter["sources"];
   diagnose?: (home: string, cfg?: TargetConfig) => string[];
 }): Adapter {
   return {
@@ -82,6 +83,7 @@ export function blockAdapter(opts: {
       return spliceBlock(current, [...theirs, ...ours]);
     },
     format: (text) => text.replace(/\s*\n\s*/g, " ").trim(),
+    sources: opts.sources,
     diagnose: opts.diagnose,
   };
 }

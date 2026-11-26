@@ -1,4 +1,5 @@
 import type { Budget } from "../core/compile.js";
+import type { SourceFile } from "./sources.js";
 
 /**
  * Which facts a target file receives.
@@ -38,6 +39,8 @@ export interface Adapter {
   render(file: TargetFile, theirs: string[], ours: string[]): string;
   /** One fact as this agent should see it. No IDs, no markup. */
   format(text: string): string;
+  /** Files memplane only reads and harvests from, never writes (agent auto memory, user text outside our block). */
+  sources?(home: string, cfg?: TargetConfig): SourceFile[];
   /** Optional warnings for `memplane doctor`. */
   diagnose?(home: string, cfg?: TargetConfig): string[];
 }

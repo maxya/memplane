@@ -10,9 +10,17 @@ real install before v0.1 (see TASKS.md).
 | Agent | Loaded at session start | Budget | memplane writes | memplane harvests | Status |
 | --- | --- | --- | --- | --- | --- |
 | Hermes | `~/.hermes/memories/USER.md` and `MEMORY.md`, as a frozen snapshot | 1,375 / 2,200 chars; memplane reads `memory.user_char_limit` / `memory.memory_char_limit` from `config.yaml` (`max_chars` in memplane.toml wins) and skips a store disabled by `memory_enabled` / `user_profile_enabled: false` | Entries in both files, up to `share_of_budget` (default 0.5) | Entries it didn't write | Paths and limits from docs; delimiter verified from source (`"\n§\n"` join, no header, no trailing newline); fixture SYNTHETIC, TODO(verify) with a real file |
-| OpenClaw | Workspace `USER.md` and `MEMORY.md` | No hard cap; memplane defaults to 2,000 / 4,000 chars | Managed block in both | Edits inside our block (v0.0.1); `MEMORY.md` outside the block and daily notes (M1) | Paths from docs; default workspace `~/.openclaw/workspace` |
-| Claude Code | `~/.claude/CLAUDE.md`, project `CLAUDE.md`, auto-memory `MEMORY.md` index (first 200 lines or 25 KB) | memplane defaults to 4,000 chars | Managed block in `~/.claude/CLAUDE.md` | Edits inside our block; auto memory read-only (M1) | Verified |
-| Codex | `$CODEX_HOME/AGENTS.override.md` if present, else `AGENTS.md`, then project files | 32 KiB total (`project_doc_max_bytes`); memplane defaults to 4,000 chars | Managed block in `$CODEX_HOME/AGENTS.md` | Edits inside our block; `memories/` read-only (M1) | Verified; `doctor` warns if an override file hides AGENTS.md |
+| OpenClaw | Workspace `USER.md` and `MEMORY.md` | No hard cap; memplane defaults to 2,000 / 4,000 chars | Managed block in both | Edits inside our block; user bullets in `USER.md` / `MEMORY.md` outside the block (read-only). Daily notes are not harvested (running context, not durable facts) | Paths from docs; default workspace `~/.openclaw/workspace` |
+| Claude Code | `~/.claude/CLAUDE.md`, project `CLAUDE.md`, auto-memory `MEMORY.md` index (first 200 lines or 25 KB) | memplane defaults to 4,000 chars | Managed block in `~/.claude/CLAUDE.md` | Edits inside our block; auto memory topic files read-only (`user` type -> profile, `feedback`/untyped -> memory; `project`/`reference` and the `MEMORY.md` index skipped); `autoMemoryDirectory` from `~/.claude/settings.json` | Verified |
+| Codex | `$CODEX_HOME/AGENTS.override.md` if present, else `AGENTS.md`, then project files | 32 KiB total (`project_doc_max_bytes`); memplane defaults to 4,000 chars | Managed block in `$CODEX_HOME/AGENTS.md` | Edits inside our block; bullets in `memories/memory_summary.md`, `memories/MEMORY.md` and any `memories_v2/**/*.md`, read-only (contents TODO(verify)) | Verified; `doctor` warns if an override file hides AGENTS.md |
+
+## Read-only sources
+
+`Adapter.sources()` lists files memplane reads but never writes (invariant 10). Each sync harvests new bullet
+lines from them once (per-source `seen` hashes in `.memplane/state/<agent>.json` under `source:<path>`),
+screens them like any harvest, and records a `demote` for the source agent on a newly created fact so the
+agent does not get a second copy of what it already knows. Tombstoned hashes are never harvested.
+`memplane doctor` lists every source it reads.
 
 ## Managed block
 

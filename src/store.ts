@@ -133,10 +133,15 @@ const clean = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** Add a fact. Returns the existing id if the same text is already stored. */
 export function addFact(ctx: Ctx, text: string, o: AddOptions): string {
+  return addFactEx(ctx, text, o).id;
+}
+
+/** Like addFact, and says whether a new fact was created. */
+export function addFactEx(ctx: Ctx, text: string, o: AddOptions): { id: string; created: boolean } {
   const t = clean(text);
   if (!t) throw new Error("A fact cannot be empty.");
   const existing = loadCandidates(ctx).candidates.find((c) => !c.state.forgotten && clean(c.text) === t);
-  if (existing) return existing.id;
+  if (existing) return { id: existing.id, created: false };
 
   const id = newFactId();
   const rel = o.file ?? "general.md";
@@ -159,7 +164,7 @@ export function addFact(ctx: Ctx, text: string, o: AddOptions): string {
     hash: sha(t),
     source: o.source,
   });
-  return id;
+  return { id, created: true };
 }
 
 /**
@@ -324,13 +329,13 @@ export function propose(
   cfg: Config,
   text: string,
   o: { by: string; via: string; trust?: Trust; source?: LedgerEvent["source"]; role?: "profile" | "memory" | "all" },
-): { status: "accepted" | "quarantined"; id?: string; cid?: string; reasons: string[] } {
+): { status: "accepted" | "quarantined"; id?: string; created?: boolean; cid?: string; reasons: string[] } {
   const trust = o.trust ?? "agent-inferred";
   const s = screen(text);
   const file = harvestFile(o.by, o.role);
   if (decide(trust, s, cfg.policy) === "accept") {
-    const id = addFact(ctx, text, { trust, by: o.by, via: o.via, file, source: o.source });
-    return { status: "accepted", id, reasons: [] };
+    const { id, created } = addFactEx(ctx, text, { trust, by: o.by, via: o.via, file, source: o.source });
+    return { status: "accepted", id, created, reasons: [] };
   }
   const reasons = s.reasons.length ? s.reasons : [`trust:${trust}`];
   const item = enqueue(ctx, { kind: "fact", text: clean(text), by: o.by, via: o.via, reasons, source: o.source, file });

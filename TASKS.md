@@ -24,7 +24,7 @@ Work top to bottom. Each item lists what "done" means. Tick the box when `npm ru
 - [x] **Read Hermes limits from `~/.hermes/config.yaml`** (`memory_char_limit`, `user_char_limit`) when present; `max_chars` in memplane.toml still wins. Done: test with a fixture config.
 - [x] **Golden fixtures for Claude Code, Codex and OpenClaw** from real files. Done: tests prove content outside the managed block is byte-identical after sync.
 - [ ] **`memplane watch`.** Watch target files and `facts/` (debounce 2 s) plus a 10-minute interval; reuse the sync lock; log one line per sync. Done: an integration test edits a Hermes file and sees the fact appear in CLAUDE.md within the debounce window.
-- [ ] **Read-only harvest sources.** Harvest new bullet points from Claude Code auto memory (`~/.claude/projects/*/memory/*.md`), Codex (`$CODEX_HOME/memories/memory_summary.md` and `MEMORY.md`, or `memories_v2/`), and OpenClaw `MEMORY.md` outside our block. Never write to them. Keep per-source `seen` hashes in state. Done: fixtures + tests; `doctor` lists sources.
+- [x] **Read-only harvest sources.** Harvest new bullet points from Claude Code auto memory (`~/.claude/projects/*/memory/*.md`), Codex (`$CODEX_HOME/memories/memory_summary.md` and `MEMORY.md`, or `memories_v2/`), and OpenClaw `MEMORY.md` outside our block. Never write to them. Keep per-source `seen` hashes in state. Done: fixtures + tests; `doctor` lists sources.
 - [x] **Edited-entry pairing.** When an agent edits one of our entries in place, today we demote the old fact and harvest the new text. Pair them by similarity (e.g. token Jaccard > 0.6) and propose an `update` instead. Done: test.
 - [ ] **Pre-commit secret scan.** Before `commit()`, scan changed fact files for key-shaped strings (AWS keys, GitHub tokens, private key headers, high-entropy 32+ char tokens). Block the commit and move the fact to the inbox. Done: test.
 - [ ] **`memplane forget --purge`.** Rewrite git history to remove the text (`git filter-repo` if installed, else explain how). Print a warning and require `--yes`. Done: test in a temp repo.
@@ -59,7 +59,8 @@ Work top to bottom. Each item lists what "done" means. Tick the box when `npm ru
 ## Known limitations (v0.0.1)
 
 - Atomic writes check mtime before rename; a write by the agent in the same millisecond window can still be lost. Consider a re-read after rename.
-- OpenClaw daily notes are not harvested yet (M1 read-only sources).
+- OpenClaw daily notes are not harvested, by design (running context, not durable facts).
+- Claude Code auto memory `project`/`reference` notes are skipped until project scopes exist (M2).
 - `memory_add` through MCP writes to the store but agents see it only after the next `sync`.
 
 ## Decisions
@@ -78,4 +79,5 @@ Record decisions here as you make them (date, decision, why).
 - 2026-11-26: Source files carry invisible characters only as `\u` escapes (the policy regex had literal ones).
 - 2026-11-26: Managed block: append without `trimEnd()` (the user's file stays an exact prefix), write the block in the file's own line ending, and locate the block as "first END, last BEGIN before it" so an orphan BEGIN never makes us overwrite user text.
 - 2026-11-26: Edited-entry pairing: one-to-one, best score first, Jaccard strictly > 0.6 over Unicode letter/digit tokens. An accepted edit is an `update` event with trust `agent-inferred` (the agent wrote the new text); a screened-out edit becomes inbox kind `update`, and until approved the agent's file is reverted to the stored text. An edited entry that no longer fits our budget share stays in the file as the agent's own entry: memplane never deletes what the agent wrote.
+- 2026-11-26: Read-only sources harvest bullet lines only (not prose) and route Claude auto memory by its `type`: `user` -> profile, `project`/`reference` skipped (repository-bound; global scope would leak them everywhere until M2 project scopes), the `MEMORY.md` index skipped (it only points at topic files). A fact newly created from a source is demoted for that source agent, so it is not projected back into the agent that already has it.
 - 2026-11-26: `test/fixtures` is excluded from Biome: fixtures must stay byte-exact (Biome 2.6 formats Markdown and added trailing newlines).

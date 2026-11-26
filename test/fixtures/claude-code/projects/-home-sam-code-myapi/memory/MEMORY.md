@@ -1,0 +1,3 @@
+- [User role](user_role.md) — backend developer, prefers terse answers
+- [Testing feedback](feedback_testing.md) — run the integration suite before pushing
+- [API launch](project_launch.md) — v2 API freeze on 2026-12-01

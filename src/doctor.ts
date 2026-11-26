@@ -46,6 +46,13 @@ export function doctor(ctx: Ctx): Check[] {
       label: `${a.name}: ${found ? "detected" : "not installed, skipped"}`,
       detail: found ? files.join("; ") : undefined,
     });
+    const sources = found ? (a.sources?.(ctx.home, t) ?? []) : [];
+    if (sources.length)
+      checks.push({
+        ok: true,
+        label: `${a.name}: reads (never writes) ${sources.length} source file(s)`,
+        detail: sources.map((s) => s.path).join("; "),
+      });
     for (const w of a.diagnose?.(ctx.home, t) ?? []) checks.push({ ok: false, label: w });
   }
   const pending = listInbox(ctx).length;
