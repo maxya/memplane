@@ -22,20 +22,23 @@ a compiler decides what goes where, and the MCP server reads a rebuildable index
 
 1. Take the lock (`.memplane/sync.lock`; a lock older than 10 minutes is treated as stale).
 2. Register hand edits: facts typed into `facts/*.md` without a ledger entry get an `add` event
-   (`user-stated`, `via: edit`); edited text gets an `update` event.
-3. For each enabled, detected adapter and each of its files, call `syncFile` (`src/sync/engine.ts`):
+   (`user-stated`, `via: edit`); edited text gets an `update` event. Then the secret scan moves any fact or
+   inbox item holding a key-shaped string out of git (see SECURITY.md).
+3. Harvest read-only sources once (agent auto memory, user text outside our block; see ADAPTERS.md).
+4. For each enabled, detected adapter and each of its files, call `syncFile` (`src/sync/engine.ts`):
    - read the file's entries and split them into **ours** (hash matches what we projected last time)
      and **theirs**;
    - drop entries whose hash matches a tombstone (forget everywhere);
-   - ours that disappeared become **demoted** for this agent only;
+   - ours that disappeared become **demoted** for this agent only, unless the agent edited one in place
+     (paired with a new entry: an `update` is proposed instead);
    - new theirs become **harvested** candidates;
    - compile eligible facts for this file's role into the budget left after theirs, capped at
      `share_of_budget`, and skip facts already present as theirs;
    - write atomically if the content changed (temp file + mtime check + rename).
-4. Harvested candidates go through `screen` and `decide`: accepted ones are added to
+5. Harvested candidates go through `screen` and `decide`: accepted ones are added to
    `facts/from-<agent>.md` (or `facts/from-<agent>-profile.md` when harvested from a `profile` file); the rest go to the inbox.
-5. If anything was accepted, run a second pass so it reaches every other agent now.
-6. Commit with trailers (`Memplane-Targets`, `Memplane-Harvested`).
+6. If anything was accepted, run a second pass so it reaches every other agent now.
+7. Secret scan again, then commit with trailers (`Memplane-Targets`, `Memplane-Harvested`).
 
 ## Watch (`src/sync/watch.ts`)
 
@@ -59,8 +62,8 @@ text stored in `.memplane/state/<target>.json`. This costs none of an agent's bu
 agent's view of its memory clean. The trade-off: an in-place edit by the agent looks like "ours
 removed + theirs added". memplane pairs the two when their token Jaccard similarity is above 0.6
 (`src/core/pair.ts`) and proposes an `update` of the same fact instead of a demote plus a new fact.
-The update is screened like any harvest: if it fails, it waits in the inbox (kind `update`) and the
-agent's file shows the approved text again on the next sync.
+The update is screened like any harvest: if it fails, it waits in the inbox (kind `update`), the
+agent keeps its edited entry as its own (never removed), and the fact is demoted for that agent.
 
 ## Modules
 

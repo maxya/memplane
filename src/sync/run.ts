@@ -159,7 +159,15 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
                 source: { kind: "native-file", path: file.path },
               });
               if (res.status === "accepted") acceptedThisPass++;
-              else if (res.status === "quarantined") quarantined++;
+              else if (res.status === "quarantined") {
+                quarantined++;
+                // Until approved, the edited entry is the agent's own (never removed: invariant 1), and the
+                // fact is demoted for this agent so its old text does not come back next to it.
+                const h = sha(u.text);
+                delete out.next.projected[h];
+                if (!out.next.seen.includes(h)) out.next.seen.push(h);
+                r.demoted.push(u.id);
+              }
             }
             for (const id of r.demoted)
               appendEvent(p.ledger, {
@@ -194,12 +202,12 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
       if (opts.dryRun || acceptedThisPass === 0) break;
     }
 
-    let sha: string | null = null;
+    let commitSha: string | null = null;
     if (!opts.dryRun) {
       const list = [...reports.values()];
       const sum = (k: keyof TargetReport) => list.reduce((n, r) => n + (Number(r[k]) || 0), 0);
       const targets = [...new Set(list.filter((r) => r.changed).map((r) => r.target))];
-      sha = commitStore(
+      commitSha = commitStore(
         ctx,
         `sync: +${harvestedTotal} harvested, ${sum("quarantined")} quarantined, ${sum("demoted")} demoted`,
         {
@@ -208,7 +216,7 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
         },
       );
     }
-    return { reports: [...reports.values()], skippedTargets, commit: sha };
+    return { reports: [...reports.values()], skippedTargets, commit: commitSha };
   });
 }
 

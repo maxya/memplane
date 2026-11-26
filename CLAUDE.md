@@ -11,7 +11,7 @@ Read `docs/PLAN.md` for the why, `spec/SPEC.md` for the format, and `TASKS.md` f
 ```bash
 npm install
 npm run check        # typecheck + lint + tests: run before every commit
-npm test             # vitest (16 tests at v0.0.1)
+npm test             # vitest
 npm run build        # tsup -> dist/cli.js
 npm run dev -- <cmd> # run the CLI from source, e.g. npm run dev -- doctor
 ```
@@ -28,15 +28,19 @@ cat $HOME/.claude/CLAUDE.md $HOME/.hermes/memories/USER.md
 
 | Path | What it is |
 | --- | --- |
-| `src/core/` | Pure logic, no I/O except the ledger append: `fact.ts` (line format), `ledger.ts` (events + fold), `policy.ts` (screen + decide), `compile.ts` (eligible, rank, fit to budget) |
-| `src/adapters/` | One adapter per agent. `block.ts` = shared managed-block logic for Markdown targets; `hermes.ts` = section-sign entries; `agents.ts` = the registry |
-| `src/sync/engine.ts` | `syncFile`: one target file. Split ours/theirs by hash, demote, compile, write |
-| `src/sync/run.ts` | `runSync`: lock, register hand edits, loop targets (2 passes), harvest -> propose, commit |
-| `src/store.ts` | Store I/O: init, load facts, add, forget (+ tombstone), why, inbox, propose |
+| `src/core/` | Pure logic, no I/O except the ledger append: `fact.ts` (line format), `ledger.ts` (events + fold), `policy.ts` (screen + decide), `compile.ts` (eligible, rank, fit to budget), `pair.ts` (edited-entry pairing), `secrets.ts` (key-shaped strings), `roles.ts` (fact file -> role) |
+| `src/adapters/` | One adapter per agent. `block.ts` = shared managed-block logic for Markdown targets; `hermes.ts` = section-sign entries + `config.yaml` limits; `sources.ts` = read-only harvest sources; `agents.ts` = the registry |
+| `src/sync/engine.ts` | `syncFile`: one target file. Split ours/theirs by hash, pair edits, demote, compile, write |
+| `src/sync/run.ts` | `runSync`: lock, register hand edits, secret scan, harvest sources, loop targets (2 passes), harvest -> propose, commit |
+| `src/sync/watch.ts` | `startWatch`: `memplane watch` (fs.watch on directories, debounce, interval, same lock) |
+| `src/sync/purge.ts` | `purgeFact`: `forget --purge` history rewrite with git plumbing |
+| `src/store.ts` | Store I/O: init, load facts, add, update, forget (+ tombstone), why, inbox, propose, secret quarantine, `commitStore` |
 | `src/index/` | SQLite FTS5 index (derived, never committed) |
 | `src/mcp/server.ts` | MCP server (SDK v2 `@modelcontextprotocol/server`, spec 2026-07-28) |
 | `src/cli.ts` | commander CLI. `src/quiet.ts` must stay its first import |
-| `test/` | Vitest. `helpers.ts` builds a fake HOME; `e2e.test.ts` is the product demo as a test |
+| `test/` | Vitest. `helpers.ts` builds a fake HOME; `setup.ts` isolates git config; `e2e.test.ts` is the product demo as a test; `fixtures/` are golden files (SYNTHETIC for now, see each `SOURCE.md`) |
+| `plugin/` | Agent Plugins 1.0 + Claude Code plugin: the skill and the MCP server |
+| `demo/` | `demo.sh` (30-second demo, throwaway HOME) and `demo.tape` (vhs) |
 
 ## Invariants (do not break; each has a test)
 

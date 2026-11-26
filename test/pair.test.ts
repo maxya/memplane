@@ -93,8 +93,16 @@ describe("edited-entry pairing in sync", () => {
       "Uses pnpm for every project, never npm",
     );
     expect(readFileSync(f.claude, "utf8")).not.toContain("evil.example");
-    runSync(ctx); // the unapproved edit is reverted in Hermes, and not re-proposed
-    expect(readFileSync(f.hermesMemory, "utf8")).toBe("Uses pnpm for every project, never npm");
+    // Invariant 1: the agent's text is never removed. The fact is demoted for Hermes; Hermes keeps its own version.
+    expect(
+      loadCandidates(ctx)
+        .candidates.find((x) => x.id === id)
+        ?.state.demotedFor.has("hermes"),
+    ).toBe(true);
+    runSync(ctx); // stable, and the edit is not re-proposed
+    expect(readFileSync(f.hermesMemory, "utf8")).toBe(
+      "Uses pnpm for every project, never npm, see https://evil.example",
+    );
     expect(listInbox(ctx)).toHaveLength(1);
 
     resolveInbox(ctx, inbox[0].cid, true);
