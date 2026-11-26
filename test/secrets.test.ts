@@ -149,3 +149,14 @@ describe("cleared texts", () => {
     expect(loadCandidates(ctx).candidates.map((c) => c.text)).toEqual([text]);
   });
 });
+
+describe("allow list robustness", () => {
+  it("skips a corrupt line instead of failing every sync (fail safe: the text counts as a secret again)", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    writeFileSync(join(ctx.store, ".memplane", "secret-allow.jsonl"), '<<<<<<< HEAD\n{"hash":"abc\n');
+    addFact(ctx, `Key ${AWS}`, { trust: "user-stated", by: "user", via: "cli" });
+    expect(() => runSync(ctx)).not.toThrow();
+    expect(listInbox(ctx)[0].secret).toBe(true);
+  });
+});

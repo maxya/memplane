@@ -143,3 +143,21 @@ describe("agent files managed by a dotfile manager", () => {
     expect(statSync(real).mode & 0o777).toBe(0o644);
   });
 });
+
+describe("dangling symlinks", () => {
+  it.skipIf(process.platform === "win32")(
+    "writes to the missing target of a dangling symlink and keeps the link",
+    () => {
+      const ctx = fakeHome({ agents: ["claude-code"] });
+      const f = files(ctx);
+      const real = join(ctx.home, "dotfiles", "claude", "CLAUDE.md");
+      rmSync(f.claude);
+      symlinkSync(real, f.claude); // target does not exist yet
+      init(ctx);
+      addFact(ctx, "Uses pnpm", { trust: "user-stated", by: "user", via: "cli" });
+      runSync(ctx);
+      expect(lstatSync(f.claude).isSymbolicLink()).toBe(true);
+      expect(readFileSync(real, "utf8")).toContain("- Uses pnpm");
+    },
+  );
+});

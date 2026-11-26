@@ -1,6 +1,17 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, resolve } from "node:path";
 
 export const sha = (s: string) => createHash("sha256").update(s.normalize("NFC").trim()).digest("hex").slice(0, 16);
 
@@ -12,7 +23,7 @@ export class ConflictError extends Error {}
  * file keeps its permission bits; new files are created 0600.
  */
 export function writeAtomic(path: string, content: string, expectedMtimeMs: number | null): void {
-  const target = existsSync(path) ? realpathSync(path) : path;
+  const target = resolveTarget(path);
   mkdirSync(dirname(target), { recursive: true });
   const mode = existsSync(target) ? statSync(target).mode & 0o777 : 0o600;
   const tmp = `${target}.memplane-${process.pid}.tmp`;
@@ -29,6 +40,23 @@ export function writeAtomic(path: string, content: string, expectedMtimeMs: numb
     rmSync(tmp, { force: true });
     throw e;
   }
+}
+
+/** The file a write should land in: the end of a symlink chain, even a dangling one (its target is created). */
+export function resolveTarget(path: string): string {
+  let p = path;
+  for (let hops = 0; hops < 40; hops++) {
+    if (existsSync(p)) return realpathSync(p);
+    let st: ReturnType<typeof lstatSync>;
+    try {
+      st = lstatSync(p);
+    } catch {
+      return p; // nothing there: a plain new file
+    }
+    if (!st.isSymbolicLink()) return p;
+    p = resolve(dirname(p), readlinkSync(p));
+  }
+  throw new Error(`${path}: too many levels of symbolic links`);
 }
 
 const RETRYABLE = new Set(["EPERM", "EBUSY", "EACCES"]);

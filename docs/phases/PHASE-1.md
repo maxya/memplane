@@ -99,6 +99,13 @@ the inbox (committed) would have held secrets in plain text; tests read the deve
 | MINOR watch snapshot race | Fixed: only files the sync wrote are recorded as ours. Test injects a mid-sync user edit (mutation-checked). |
 | MINOR tasks 1 and 3 ticked with synthetic fixtures | Kept ticked (the engineering is done and the scope rule says to build synthetic fixtures), with an explicit SYNTHETIC note on each line, like tasks 9 and 11. |
 
+### Round 2 (`.review/phase-1-round-2.md`): PASS, 2 MINOR. Both fixed after the review (cheap, each with a test).
+
+| Finding | Response |
+| --- | --- |
+| MINOR a corrupt `secret-allow.jsonl` line makes every sync throw | Fixed: corrupt lines are skipped (fail safe: the text counts as a secret again). Test with a merge marker. |
+| MINOR a dangling symlink is replaced by a regular file | Fixed: `resolveTarget` follows a symlink chain even when its end does not exist yet. Test. |
+
 ## Summary
 
 (filled in at close)

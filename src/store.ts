@@ -260,12 +260,16 @@ const allowPath = (ctx: Ctx) => join(paths(ctx).meta, "secret-allow.jsonl");
 export function secretAllowList(ctx: Ctx): Set<string> {
   const p = allowPath(ctx);
   if (!existsSync(p)) return new Set();
-  return new Set(
-    readFileSync(p, "utf8")
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .map((l) => (JSON.parse(l) as { hash: string }).hash),
-  );
+  const out = new Set<string>();
+  for (const l of readFileSync(p, "utf8").split(/\r?\n/)) {
+    try {
+      const h = (JSON.parse(l) as { hash?: unknown }).hash;
+      if (typeof h === "string") out.add(h);
+    } catch {
+      // A corrupt line (merge marker, torn write) is skipped: fail safe, the text counts as a secret again.
+    }
+  }
+  return out;
 }
 
 /** True if `text` holds a key-shaped string the user has not cleared. */
