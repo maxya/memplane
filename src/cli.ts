@@ -8,6 +8,7 @@ import { openIndex } from "./index/build.js";
 import { serve } from "./mcp/server.js";
 import { defaultCtx, paths } from "./paths.js";
 import { addFact, forget, init, listInbox, loadCandidates, resolveInbox, why } from "./store.js";
+import { purgeFact } from "./sync/purge.js";
 import { runSync } from "./sync/run.js";
 
 const ctx = defaultCtx();
@@ -89,7 +90,23 @@ program
   .command("forget")
   .description("forget a fact everywhere (applied to every agent on the next sync)")
   .argument("<id>")
-  .action((id: string) => {
+  .option("--purge", "also rewrite the store's git history so the text is gone from every commit (irreversible)")
+  .option("--yes", "confirm --purge")
+  .option("--filter-repo", "purge with git filter-repo (substring replacement) instead of the built-in rewrite")
+  .action((id: string, o: { purge?: boolean; yes?: boolean; filterRepo?: boolean }) => {
+    if (o.purge) {
+      if (!o.yes) {
+        console.error(
+          "WARNING: --purge rewrites every commit in the store's git history. It cannot be undone, and copies on\n" +
+            "remotes or other machines keep the old history until you force-push and re-clone.",
+        );
+      }
+      const r = purgeFact(ctx, id, { yes: Boolean(o.yes), useFilterRepo: o.filterRepo });
+      console.log(`Forgot and purged ${id} from history (${r.method}, ${r.commitsRewritten} commits rewritten).`);
+      for (const w of r.warnings) console.log(`WARNING: ${w}`);
+      console.log("Run `memplane sync` to remove it from every agent.");
+      return;
+    }
     const text = forget(ctx, id, "user");
     if (text === null) return fail(`No fact ${id}`);
     console.log(`Forgot: ${text}\nRun \`memplane sync\` to remove it from every agent.`);

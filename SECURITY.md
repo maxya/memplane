@@ -25,7 +25,7 @@ here than in any single agent. Memory and context poisoning is ASI06 in OWASP's 
 | A compromised agent wipes memory through MCP | Forget requests need user confirmation |
 | Secrets leak into memory, then into git | Screening flags key-shaped strings (AWS, GitHub, Slack, API keys, private key headers, high-entropy tokens); before projection and before every commit, facts and inbox items holding one are moved out of git: the inbox keeps a redacted copy, the original sits in git-ignored `.memplane/quarantine/` (0600), and approving it is refused |
 | Tampering with the store on disk | File permissions; signed commits planned (v0.3); full history in git |
-| "Forget" is not really forgotten | Tombstones block re-harvest; `forget --purge` (planned) rewrites history |
+| "Forget" is not really forgotten | Tombstones block re-harvest; `forget <id> --purge --yes` rewrites the store's history so the text is in no commit, then expires reflogs and prunes. Remotes and other clones keep the old history until force-pushed and re-cloned (memplane warns) |
 
 ## Reporting a vulnerability
 

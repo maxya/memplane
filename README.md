@@ -59,7 +59,7 @@ Add the MCP server to any client that supports MCP:
 
 ## Commands
 
-`init`, `add`, `list`, `search`, `why`, `forget`, `sync [--dry-run] [--target ...]`,
+`init`, `add`, `list`, `search`, `why`, `forget [--purge --yes]`, `sync [--dry-run] [--target ...]`,
 `inbox [approve|reject <cid>]`, `doctor`, `mcp`.
 
 ## Docs
