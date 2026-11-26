@@ -18,7 +18,9 @@ Nothing here stops the work. Each item says exactly what is needed.
 - **npm release 0.1.0.** Claim `memplane` on npm (and the GitHub org), then `npm publish`. The plugin's
   `mcp.json` runs `npx memplane mcp`, which only works once the package is published.
 - **Demo GIF.** `vhs` is not installed here. Install it (`pacman -S vhs` or https://github.com/charmbracelet/vhs)
-  and run `vhs demo/demo.tape`; it writes `demo/demo.gif`, which the README already references.
+  and run `npm run build && vhs demo/demo.tape`; it writes `demo/demo.gif`. Then replace the placeholder comment
+  at the top of README.md with `![memplane demo](demo/demo.gif)` and commit both together (the README must not
+  link to a GIF that is not committed). `demo/demo.sh` already runs end to end (tested).
 - **Claude Code plugin install (optional).** Verified without installing: `claude plugin validate plugin` passes,
   and `claude --plugin-dir ./plugin plugin details memplane` loads the skill and the MCP server. A persistent install
   changes your `~/.claude` settings, so it is yours to do. The listing icon (`plugin/.claude-plugin/icon.png`,

@@ -6,7 +6,8 @@ memplane keeps one memory store (a plain git repo) in sync with the memory files
 load at startup: **Claude Code, Codex, Hermes and OpenClaw**. Tell one agent something, and the others
 know it next session. Forget it once, and it's gone from all of them.
 
-<!-- TODO: 30-second demo GIF (see TASKS.md, M1) -->
+<!-- Demo GIF goes here once rendered: `npm run build && vhs demo/demo.tape` (writes demo/demo.gif). -->
+Try the 30-second demo in a throwaway HOME: `npm run build && demo/demo.sh`.
 
 > Status: v0.0.1, pre-release. Works end to end in tests; not yet verified against every agent's real files.
 
@@ -27,8 +28,10 @@ everywhere when you change your mind.
   Run `memplane why <id>` to see it.
 - **Quarantines.** Anything that looks like prompt injection, or that came from tools or the web, waits
   in an inbox for your review.
-- **Forgets everywhere.** `memplane forget <id>` removes the fact from every agent and keeps it from
-  coming back.
+- **Forgets everywhere.** `memplane forget <id>` removes the fact from every agent file memplane writes
+  and keeps it from coming back. memplane never writes to an agent's own auto memory (Claude Code
+  `projects/*/memory`, Codex `memories/`): a fact that also lives there stays until that agent drops it,
+  but it is never harvested again.
 - **Uses plain git.** `git log` shows how your memory changed. Sync between machines with your own remote.
 
 ## Quick start
