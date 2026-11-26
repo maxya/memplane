@@ -13,6 +13,8 @@ Nothing here stops the work. Each item says exactly what is needed.
 - **Gemini CLI files (phase 2).** A scrubbed real `~/.gemini/GEMINI.md`, and `~/.gemini/settings.json` if it sets
   `context.fileName`. Also: where Gemini keeps its "per-project private memory folder" (docs do not say), and
   whether it still saves under a `## Gemini Added Memories` heading.
+- **OpenCode file (phase 2).** A scrubbed real `~/.config/opencode/AGENTS.md`, and whether OpenCode honors
+  `XDG_CONFIG_HOME` (memplane assumes it does).
 - **Codex `memories_v2/` layout.** Not documented (https://learn.chatgpt.com/docs/customization/memories says only
   "generated summaries and supporting evidence"). memplane harvests `*.md` bullet lines from it read-only.
   Need: `ls -R ~/.codex/memories_v2` from a real install.

@@ -24,6 +24,8 @@ export interface TargetConfig {
   max_chars?: number;
   /** Override where the agent keeps its files (e.g. HERMES_HOME, CODEX_HOME, OpenClaw workspace). */
   path?: string;
+  /** Create the agent's file if it does not exist (adapters where creating it changes the agent's behavior). */
+  create?: boolean;
 }
 
 export interface Adapter {
@@ -42,5 +44,6 @@ export interface Adapter {
   /** Files memplane only reads and harvests from, never writes (agent auto memory, user text outside our block). */
   sources?(home: string, cfg?: TargetConfig): SourceFile[];
   /** Optional warnings for `memplane doctor`. */
-  diagnose?(home: string, cfg?: TargetConfig): string[];
+  /** Lines for `memplane doctor`: warnings, or notes when prefixed with "!" (shown as ok). */
+  diagnose?(home: string, cfg?: TargetConfig, targetEnabled?: (name: string) => boolean): string[];
 }

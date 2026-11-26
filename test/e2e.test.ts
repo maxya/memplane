@@ -143,5 +143,6 @@ describe("the demo moment: one memory, every agent", () => {
       .join("\n");
     expect(labels).toContain("hermes: detected");
     expect(labels).toContain("AGENTS.override.md exists");
+    expect(doctor(ctx).find((c) => c.label.includes("AGENTS.override.md"))?.ok).toBe(false);
   });
 });

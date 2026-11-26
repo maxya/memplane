@@ -126,6 +126,36 @@ export const geminiCli = blockAdapter({
   },
 });
 
-export const ADAPTERS: Adapter[] = [claudeCode, codex, hermes, openclaw, geminiCli];
+/**
+ * OpenCode (https://opencode.ai/docs/rules/): loads the global ~/.config/opencode/AGENTS.md, then project AGENTS.md
+ * files. "Without a global ~/.config/opencode/AGENTS.md, it reads ~/.claude/CLAUDE.md." So memplane never creates the
+ * file unless `create = true`: creating it would silently hide the user's Claude Code rules from OpenCode.
+ * TODO(verify): XDG_CONFIG_HOME is honored (the docs only show ~/.config).
+ */
+const opencodeDir = (home: string, path?: string) =>
+  path ?? join(process.env.XDG_CONFIG_HOME || join(home, ".config"), "opencode");
+
+export const opencode = blockAdapter({
+  name: "opencode",
+  detect: (home, cfg) => existsSync(opencodeDir(home, cfg?.path)),
+  files: (home, cfg) => {
+    const path = join(opencodeDir(home, cfg?.path), "AGENTS.md");
+    return existsSync(path) || cfg?.create ? [{ path, role: "all", maxChars: 4000 }] : [];
+  },
+  diagnose: (home, cfg, targetEnabled) => {
+    const path = join(opencodeDir(home, cfg?.path), "AGENTS.md");
+    if (existsSync(path) || cfg?.create) return [];
+    const claude = join(home, ".claude", "CLAUDE.md");
+    return targetEnabled?.("claude-code") === false
+      ? [
+          `opencode: no ${path} and the claude-code target is disabled, so OpenCode will not see memplane. Set create = true under [targets.opencode] (OpenCode then stops reading ${claude}).`,
+        ]
+      : [
+          `!opencode: no ${path}, so OpenCode reads ${claude}, which holds memplane's block. Not creating it (that would hide CLAUDE.md from OpenCode).`,
+        ];
+  },
+});
+
+export const ADAPTERS: Adapter[] = [claudeCode, codex, hermes, openclaw, geminiCli, opencode];
 
 export const adapterByName = (name: string) => ADAPTERS.find((a) => a.name === name);

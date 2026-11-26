@@ -15,6 +15,7 @@ real install before v0.1 (see TASKS.md).
 | Codex | `$CODEX_HOME/AGENTS.override.md` if present, else `AGENTS.md`, then project files | 32 KiB total (`project_doc_max_bytes`); memplane defaults to 4,000 chars | Managed block in `$CODEX_HOME/AGENTS.md` | Edits inside our block; bullets in `memories/memory_summary.md`, `memories/MEMORY.md` and any `memories_v2/**/*.md`, read-only (contents TODO(verify)) | Verified; `doctor` warns if an override file hides AGENTS.md |
 
 | Gemini CLI | `~/.gemini/GEMINI.md` (global), project and just-in-time `GEMINI.md` files; `context.fileName` in `~/.gemini/settings.json` renames them | No documented cap; memplane defaults to 4,000 chars | Managed block in the global file (first `context.fileName`, if set; only a plain file name is accepted) | Edits inside our block; bullets under a `Gemini Added Memories` heading outside it (TODO(verify): heading) | Paths from docs; fixture SYNTHETIC |
+| OpenCode | `~/.config/opencode/AGENTS.md`, then project `AGENTS.md` files; **without the global file it reads `~/.claude/CLAUDE.md`** | No documented cap; memplane defaults to 4,000 chars | Managed block in `~/.config/opencode/AGENTS.md` **only if it exists** (or `create = true`); otherwise OpenCode already gets memplane's block through `~/.claude/CLAUDE.md`, and `doctor` says so | Edits inside our block | Paths from docs; `XDG_CONFIG_HOME` TODO(verify); fixture SYNTHETIC |
 
 ## Read-only sources
 
@@ -57,3 +58,4 @@ Everything outside the two comment lines belongs to the user and is never read a
 - Codex AGENTS.md: https://developers.openai.com/codex/guides/agents-md
 - Codex memories: https://learn.chatgpt.com/docs/customization/memories
 - Gemini CLI: https://geminicli.com/docs/cli/gemini-md and https://geminicli.com/docs/tools/memory
+- OpenCode: https://opencode.ai/docs/rules/

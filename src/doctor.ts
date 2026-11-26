@@ -53,7 +53,8 @@ export function doctor(ctx: Ctx): Check[] {
         label: `${a.name}: reads (never writes) ${sources.length} source file(s)`,
         detail: sources.map((s) => s.path).join("; "),
       });
-    for (const w of a.diagnose?.(ctx.home, t) ?? []) checks.push({ ok: false, label: w });
+    for (const w of a.diagnose?.(ctx.home, t, (n) => targetConfig(cfg, n).enabled) ?? [])
+      checks.push({ ok: w.startsWith("!"), label: w.replace(/^!/, "") });
   }
   const pending = listInbox(ctx).length;
   checks.push({

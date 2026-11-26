@@ -37,7 +37,7 @@ Work top to bottom. Each item lists what "done" means. Tick the box when `npm ru
 
 - [ ] Cursor rules adapter
 - [x] Gemini CLI adapter (`GEMINI.md`) *(synthetic fixture from docs; real file: BLOCKED.md)*
-- [ ] OpenCode adapter
+- [x] OpenCode adapter *(synthetic fixture from docs; real file: BLOCKED.md)*
 - [ ] ChatGPT import from a pasted memory list (`memplane import chatgpt < file`)
 - [ ] Inbox TUI (`memplane inbox -i`)
 - [ ] `memplane export --format mem` (MacPaw Portable Memory) and `import`
@@ -93,4 +93,5 @@ Record decisions here as you make them (date, decision, why).
 - 2026-11-26 (review round 1): False positives of the secret scan: `memplane inbox approve <cid> --not-a-secret` restores the parked text and appends its hash (never the text) to `.memplane/secret-allow.jsonl` (committed). Scans and screening skip exactly that text; any other text holding the same token is still caught.
 - 2026-11-26 (review round 1): `watch` accepts new mtimes after a sync only for files that sync wrote (reported changed targets, the store's fact files). A file the user or an agent changed during the sync still triggers the next one.
 - 2026-11-26: Gemini CLI: block in the global context file. `context.fileName` from `~/.gemini/settings.json` is honored only if it is a plain file name (no separators, no `..`), so a settings file cannot point memplane's writes outside `~/.gemini`.
+- 2026-11-26: OpenCode: memplane writes `~/.config/opencode/AGENTS.md` only if it already exists (or `create = true`). Per the docs, OpenCode reads `~/.claude/CLAUDE.md` when that file is missing, so creating it would silently hide the user's Claude rules from OpenCode; and OpenCode already sees memplane's block through CLAUDE.md. Adapters' `diagnose` lines can now be notes (`!` prefix) as well as warnings, and get to ask whether another target is enabled.
 - 2026-11-26: `test/fixtures` is excluded from Biome: fixtures must stay byte-exact (Biome 2.6 formats Markdown and added trailing newlines).

@@ -42,6 +42,13 @@ enabled = true
 share_of_budget = 1.0
 # path = "~/.openclaw/workspace"
 
+[targets.opencode]
+enabled = true
+share_of_budget = 1.0
+# Without ~/.config/opencode/AGENTS.md, OpenCode reads ~/.claude/CLAUDE.md (and memplane's block there), so
+# memplane does not create it. Set create = true to create it anyway (OpenCode then stops reading CLAUDE.md).
+# create = false
+
 [targets.gemini-cli]
 enabled = true
 share_of_budget = 1.0
@@ -60,6 +67,7 @@ export function parseConfig(toml: string, home: string): Config {
       share_of_budget: typeof t.share_of_budget === "number" ? t.share_of_budget : 1.0,
       max_chars: typeof t.max_chars === "number" ? t.max_chars : undefined,
       path: typeof t.path === "string" ? t.path.replace(/^~(?=[/\\]|$)/, home) : undefined,
+      create: t.create === true ? true : undefined,
     };
   }
   const quarantine = (policy.quarantine as Trust[] | undefined) ?? ["external"];

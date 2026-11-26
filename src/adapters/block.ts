@@ -66,7 +66,7 @@ export function blockAdapter(opts: {
   detect: (home: string, cfg?: TargetConfig) => boolean;
   files: (home: string, cfg?: TargetConfig) => { path: string; role: Role; maxChars: number }[];
   sources?: Adapter["sources"];
-  diagnose?: (home: string, cfg?: TargetConfig) => string[];
+  diagnose?: Adapter["diagnose"];
 }): Adapter {
   return {
     name: opts.name,
