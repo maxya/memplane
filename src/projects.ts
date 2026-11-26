@@ -73,10 +73,12 @@ export type GuardResult = { ok: true; note?: string } | { ok: false; reason: str
  * `.git/info/exclude` (never `.gitignore`, which is shared). With `dryRun`, nothing is written.
  */
 export function guardProjectFile(file: string, dryRun = false): GuardResult {
-  const dir = dirname(file);
-  const top = existsSync(dir) ? run(dir, ["rev-parse", "--show-toplevel"]) : null;
+  // The file (and its folders, e.g. .cursor/rules) may not exist yet: ask git from the nearest existing ancestor.
+  let base = dirname(file);
+  while (!existsSync(base) && dirname(base) !== base) base = dirname(base);
+  const top = run(base, ["rev-parse", "--show-toplevel"]);
   if (!top) return { ok: true }; // not in a git repository
-  const rel = relative(realpathSync(top), join(realpathSync(dir), file.slice(dir.length + 1)))
+  const rel = relative(realpathSync(top), join(realpathSync(base), relative(base, file)))
     .split(sep)
     .join("/");
   if (run(top, ["ls-files", "--error-unmatch", "--", rel]) !== null)

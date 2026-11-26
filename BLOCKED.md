@@ -18,6 +18,9 @@ Nothing here stops the work. Each item says exactly what is needed.
 - **ChatGPT export (phase 2).** OpenAI documents no export format for saved memories. Paste what ChatGPT gives you
   for "list everything you remember about me, one per line, in a code block" (scrubbed) so the parser can be
   checked against it; today's fixture is the Portable Memory reference sample.
+- **Cursor (phase 2).** Open a project that has `.cursor/rules/memplane.mdc` in Cursor and confirm the rule is
+  applied (Settings > Rules shows it as Always). Also: is `~/.cursor` the right way to detect Cursor, and are
+  User Rules readable from disk anywhere (memplane assumes not)?
 - **Codex `memories_v2/` layout.** Not documented (https://learn.chatgpt.com/docs/customization/memories says only
   "generated summaries and supporting evidence"). memplane harvests `*.md` bullet lines from it read-only.
   Need: `ls -R ~/.codex/memories_v2` from a real install.

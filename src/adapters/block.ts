@@ -66,7 +66,12 @@ export function blockAdapter(opts: {
   detect: (home: string, cfg?: TargetConfig) => boolean;
   files: (home: string, cfg?: TargetConfig) => { path: string; role: Role; maxChars: number }[];
   sources?: Adapter["sources"];
-  projectFiles?: (projectPath: string, cfg?: TargetConfig) => { path: string; role: Role; maxChars: number }[];
+  projectFiles?: (
+    projectPath: string,
+    cfg?: TargetConfig,
+  ) => { path: string; role: Role; maxChars: number; scopes?: string[] }[];
+  /** Content a new (missing or empty) file starts with, before the block (e.g. Cursor's rule frontmatter). */
+  newFile?: string;
   diagnose?: Adapter["diagnose"];
 }): Adapter {
   return {
@@ -80,7 +85,8 @@ export function blockAdapter(opts: {
       return { entries: inside ?? [], mtimeMs: statSync(f.path).mtimeMs };
     },
     render: (f, theirs, ours) => {
-      const current = existsSync(f.path) ? readFileSync(f.path, "utf8") : "";
+      const existing = existsSync(f.path) ? readFileSync(f.path, "utf8") : "";
+      const current = existing === "" && opts.newFile ? opts.newFile : existing;
       return spliceBlock(current, [...theirs, ...ours]);
     },
     format: (text) => text.replace(/\s*\n\s*/g, " ").trim(),
@@ -91,6 +97,7 @@ export function blockAdapter(opts: {
             path: f.path,
             role: f.role,
             budget: blockBudget(cfg, f.maxChars),
+            scopes: f.scopes,
           }))
       : undefined,
     diagnose: opts.diagnose,

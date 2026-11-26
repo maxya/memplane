@@ -48,8 +48,8 @@ not name it); whether Cursor User Rules can be read from disk.
 | 3 | ChatGPT import | done (Portable Memory transfer fixture) |
 | 4 | Inbox TUI | done (also fixed colliding inbox ids) |
 | 5 | .mem export/import | done (L0; all canonical vectors; official sample bundles import) |
-| 6 | Project scopes | in progress |
-| 7 | Cursor | todo |
+| 6 | Project scopes | done |
+| 7 | Cursor | done (project-level; synthetic) |
 
 ## Deferred
 

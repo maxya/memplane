@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Ctx } from "../src/paths.js";
 
 /** A throwaway HOME with all four agents "installed". Never point tests at the real home directory. */
-export type Agent = "claude-code" | "codex" | "hermes" | "openclaw" | "gemini-cli" | "opencode";
+export type Agent = "claude-code" | "codex" | "hermes" | "openclaw" | "gemini-cli" | "opencode" | "cursor";
 
 export function fakeHome(opts: { agents?: Agent[] } = {}): Ctx {
   delete process.env.HERMES_HOME;
@@ -21,6 +21,7 @@ export function fakeHome(opts: { agents?: Agent[] } = {}): Ctx {
   if (agents.includes("hermes")) mkdirSync(join(home, ".hermes", "memories"), { recursive: true });
   if (agents.includes("openclaw")) mkdirSync(join(home, ".openclaw", "workspace"), { recursive: true });
   if (agents.includes("gemini-cli")) mkdirSync(join(home, ".gemini"), { recursive: true });
+  if (agents.includes("cursor")) mkdirSync(join(home, ".cursor"), { recursive: true });
   if (agents.includes("opencode")) mkdirSync(join(home, ".config", "opencode"), { recursive: true });
   return { home, store: join(home, ".memplane") };
 }

@@ -57,6 +57,11 @@ share_of_budget = 1.0
 # memplane does not create it. Set create = true to create it anyway (OpenCode then stops reading CLAUDE.md).
 # create = false
 
+[targets.cursor]
+enabled = true
+share_of_budget = 1.0
+# Project-level only: writes .cursor/rules/memplane.mdc into each [projects.<slug>].
+
 [targets.gemini-cli]
 enabled = true
 share_of_budget = 1.0

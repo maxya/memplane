@@ -25,6 +25,7 @@ Facts with scope `project:<slug>` go only to project-level files of the projects
 | Agent | Project file | Why this file |
 | --- | --- | --- |
 | Claude Code | `<repo>/CLAUDE.local.md` | Docs: "Local instructions: personal project-specific preferences" (https://code.claude.com/docs/en/memory) |
+| Cursor | `<repo>/.cursor/rules/memplane.mdc` (memplane's own rule, `alwaysApply: true`; gets global facts too) | Cursor User Rules are settings, not a file, so a project rule is the only file-based way in (https://cursor.com/docs/context/rules) |
 
 memplane never puts personal memory into a file the team commits: a project file git already tracks is
 refused (reported by `sync` and `doctor`), and an untracked one that is not ignored gets a `/<path>` line in
@@ -36,6 +37,7 @@ the repository's local `.git/info/exclude` (never `.gitignore`). Codex, Gemini C
 | Source | Command | Format | Trust |
 | --- | --- | --- | --- |
 | ChatGPT saved memories | `memplane import chatgpt [file]` (stdin if no file) | The memory-export text ChatGPT, Claude and Gemini produce for the standard export prompt (`[date] - memory`, in a code block; parser matches the Portable Memory reference fixture). OpenAI documents no export format: TODO(verify) with a real export | `agent-inferred`, `by: agent:chatgpt`, `via: import`, screened; a section heading becomes a tag |
+| Cursor | Project rules `.cursor/rules/*.mdc` (frontmatter `description`, `globs`, `alwaysApply`); User Rules are stored in Cursor's settings, not a file | No documented cap; memplane defaults to 4,000 chars | Its own rule file `.cursor/rules/memplane.mdc` in each configured project (no user-level file exists) | Edits inside our block (project-scoped) | Format from docs; detection by `~/.cursor` and loading TODO(verify) |
 
 ## Read-only sources
 
@@ -79,3 +81,4 @@ Everything outside the two comment lines belongs to the user and is never read a
 - Codex memories: https://learn.chatgpt.com/docs/customization/memories
 - Gemini CLI: https://geminicli.com/docs/cli/gemini-md and https://geminicli.com/docs/tools/memory
 - OpenCode: https://opencode.ai/docs/rules/
+- Cursor: https://cursor.com/docs/context/rules

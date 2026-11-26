@@ -225,7 +225,8 @@ function projectFiles(adapter: Adapter, cfg: Config, tcfg: TargetConfig): Target
     p.path && existsSync(p.path)
       ? (adapter.projectFiles?.(p.path, tcfg).map((f) => ({
           ...f,
-          scopes: f.scopes ?? [`project:${slug}`],
+          // An adapter may ask for more scopes (Cursor: "global", as it has no user-level file); the project is added.
+          scopes: [...(f.scopes ?? []), `project:${slug}`],
           harvestScope: f.harvestScope ?? `project:${slug}`,
           project: p.path,
         })) ?? [])

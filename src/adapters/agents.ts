@@ -158,6 +158,23 @@ export const opencode = blockAdapter({
   },
 });
 
-export const ADAPTERS: Adapter[] = [claudeCode, codex, hermes, openclaw, geminiCli, opencode];
+/**
+ * Cursor (https://cursor.com/docs/context/rules): project rules are `.mdc` files in `<project>/.cursor/rules` with
+ * `description` / `globs` / `alwaysApply` frontmatter. User Rules live in Cursor's settings, not in a file, so memplane
+ * has no user-level Cursor file: it writes its own rule, `.cursor/rules/memplane.mdc` (`alwaysApply: true`), into each
+ * configured project, with global facts plus that project's facts.
+ * TODO(verify): detection by ~/.cursor, and that Cursor loads the rule (BLOCKED.md).
+ */
+export const cursor = blockAdapter({
+  name: "cursor",
+  detect: (home, cfg) => existsSync(cfg?.path ?? join(home, ".cursor")),
+  files: () => [],
+  projectFiles: (p) => [
+    { path: join(p, ".cursor", "rules", "memplane.mdc"), role: "all", maxChars: 4000, scopes: ["global"] },
+  ],
+  newFile: "---\ndescription: memplane: the user's shared memory\nalwaysApply: true\n---\n",
+});
+
+export const ADAPTERS: Adapter[] = [claudeCode, codex, hermes, openclaw, geminiCli, opencode, cursor];
 
 export const adapterByName = (name: string) => ADAPTERS.find((a) => a.name === name);

@@ -1,0 +1,9 @@
+---
+description: memplane: the user's shared memory
+alwaysApply: true
+---
+
+<!-- memplane:begin (managed; edit in ~/.memplane, not here) -->
+## Memory (from memplane)
+- Uses pnpm, never npm
+<!-- memplane:end -->
