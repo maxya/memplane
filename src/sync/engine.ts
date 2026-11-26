@@ -9,6 +9,8 @@ export interface FileState {
   seen: string[]; // hashes of agent entries already harvested (never re-harvest)
 }
 
+const flat = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim();
+
 export const emptyFileState = (): FileState => ({ projected: {}, seen: [] });
 
 export interface SyncResult {
@@ -76,8 +78,9 @@ export function syncFile(
   const sep = file.budget.separator;
   const theirsCost = theirs.reduce((n, e, i) => n + cost(e, file.budget.unit) + (i ? sep : 0), 0);
   const ourMax = Math.min(file.budget.max, Math.floor(file.budget.max * opts.shareOfBudget) + theirsCost);
-  const theirsHashes = new Set(theirs.map(sha));
-  const pool = candidates.filter((c) => !demoted.includes(c.id) && !theirsHashes.has(sha(adapter.format(c.text))));
+  // Compare whitespace-normalized text: a multi-line agent entry is stored as one line in the store.
+  const theirsText = new Set(theirs.map(flat));
+  const pool = candidates.filter((c) => !demoted.includes(c.id) && !theirsText.has(flat(adapter.format(c.text))));
   const { included, dropped } = compile(
     pool,
     adapter.name,

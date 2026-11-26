@@ -5,6 +5,7 @@ import type { Role } from "../adapters/types.js";
 import { loadConfig, targetConfig } from "../config.js";
 import type { Candidate } from "../core/compile.js";
 import { appendEvent } from "../core/ledger.js";
+import { isProfileFile } from "../core/roles.js";
 import { type Ctx, paths } from "../paths.js";
 import { isInitialized, loadCandidates, propose, registerEdits, tombstoneHashes } from "../store.js";
 import { emptyFileState, type FileState, syncFile } from "./engine.js";
@@ -30,9 +31,8 @@ export interface SyncReport {
   commit: string | null;
 }
 
-const PROFILE_FILES = new Set(["profile.md", "preferences.md"]);
 const forRole = (role: Role) => (c: Candidate) =>
-  role === "all" || (role === "profile") === PROFILE_FILES.has(c.file ?? "");
+  role === "all" || (role === "profile") === isProfileFile(c.file ?? "");
 
 const STALE_LOCK_MS = 10 * 60 * 1000;
 
@@ -117,6 +117,7 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
               const res = propose(ctx, cfg, entry, {
                 by: `agent:${adapter.name}`,
                 via: "harvest",
+                role: file.role,
                 source: { kind: "native-file", path: file.path },
               });
               if (res.status === "accepted") acceptedThisPass++;

@@ -13,6 +13,7 @@ import {
   type Trust,
 } from "./core/ledger.js";
 import { decide, screen } from "./core/policy.js";
+import { harvestFile } from "./core/roles.js";
 import { type Ctx, paths } from "./paths.js";
 import { sha } from "./sync/fsutil.js";
 import { commit, git } from "./sync/git.js";
@@ -218,6 +219,8 @@ export interface InboxItem {
   reasons: string[];
   at: string;
   source?: LedgerEvent["source"];
+  /** Fact file (relative to facts/) an approved fact goes to. */
+  file?: string;
 }
 
 export function listInbox(ctx: Ctx): InboxItem[] {
@@ -251,7 +254,7 @@ export function resolveInbox(ctx: Ctx, cid: string, approve: boolean): InboxItem
       trust: "user-confirmed",
       by: item.by,
       via: "inbox",
-      file: agentFile(item.by),
+      file: item.file ?? harvestFile(item.by),
       source: item.source,
     });
   if (approve && item.kind === "forget" && item.id) forget(ctx, item.id, "user");
@@ -262,22 +265,21 @@ export function resolveInbox(ctx: Ctx, cid: string, approve: boolean): InboxItem
   return item;
 }
 
-const agentFile = (by: string) => (by.startsWith("agent:") ? `from-${by.slice(6)}.md` : "general.md");
-
 /** Screen a fact from an agent or tool; accept it or queue it for review. */
 export function propose(
   ctx: Ctx,
   cfg: Config,
   text: string,
-  o: { by: string; via: string; trust?: Trust; source?: LedgerEvent["source"] },
+  o: { by: string; via: string; trust?: Trust; source?: LedgerEvent["source"]; role?: "profile" | "memory" | "all" },
 ): { status: "accepted" | "quarantined"; id?: string; cid?: string; reasons: string[] } {
   const trust = o.trust ?? "agent-inferred";
   const s = screen(text);
+  const file = harvestFile(o.by, o.role);
   if (decide(trust, s, cfg.policy) === "accept") {
-    const id = addFact(ctx, text, { trust, by: o.by, via: o.via, file: agentFile(o.by), source: o.source });
+    const id = addFact(ctx, text, { trust, by: o.by, via: o.via, file, source: o.source });
     return { status: "accepted", id, reasons: [] };
   }
   const reasons = s.reasons.length ? s.reasons : [`trust:${trust}`];
-  const item = enqueue(ctx, { kind: "fact", text: clean(text), by: o.by, via: o.via, reasons, source: o.source });
+  const item = enqueue(ctx, { kind: "fact", text: clean(text), by: o.by, via: o.via, reasons, source: o.source, file });
   return { status: "quarantined", cid: item.cid, reasons };
 }

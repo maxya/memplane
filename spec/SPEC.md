@@ -12,7 +12,8 @@ This document is the part other tools can adopt. The CLI is one implementation o
 │   ├── preferences.md         # how agents should behave   -> "profile" role targets
 │   ├── environment.md         # machines, tools, services  -> "memory" role targets
 │   ├── general.md             # default for `memplane add`
-│   └── from-<agent>.md        # facts harvested from an agent
+│   ├── from-<agent>.md        # facts harvested from an agent's memory files -> "memory" role
+│   └── from-<agent>-profile.md # facts harvested from an agent's profile file -> "profile" role
 ├── inbox/pending.jsonl        # quarantined candidates and forget requests (mutable)
 └── .memplane/
     ├── ledger.jsonl           # provenance events, append-only, merge=union

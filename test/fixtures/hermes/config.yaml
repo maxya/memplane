@@ -1,0 +1,8 @@
+memory:
+  memory_enabled: true
+  user_profile_enabled: true
+  memory_char_limit: 3000 # ~1100 tokens
+  user_char_limit: 1500
+  write_approval: false
+display:
+  memory_notifications: on

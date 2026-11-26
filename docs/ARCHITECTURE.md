@@ -33,7 +33,7 @@ a compiler decides what goes where, and the MCP server reads a rebuildable index
      `share_of_budget`, and skip facts already present as theirs;
    - write atomically if the content changed (temp file + mtime check + rename).
 4. Harvested candidates go through `screen` and `decide`: accepted ones are added to
-   `facts/from-<agent>.md`; the rest go to the inbox.
+   `facts/from-<agent>.md` (or `facts/from-<agent>-profile.md` when harvested from a `profile` file); the rest go to the inbox.
 5. If anything was accepted, run a second pass so it reaches every other agent now.
 6. Commit with trailers (`Memplane-Targets`, `Memplane-Harvested`).
 
@@ -41,7 +41,7 @@ a compiler decides what goes where, and the MCP server reads a rebuildable index
 
 | Role | Facts it receives | Files |
 | --- | --- | --- |
-| `profile` | `facts/profile.md`, `facts/preferences.md` | Hermes `USER.md`, OpenClaw `USER.md` |
+| `profile` | `facts/profile.md`, `facts/preferences.md`, `facts/from-<agent>-profile.md` | Hermes `USER.md`, OpenClaw `USER.md` |
 | `memory` | every other fact file | Hermes `MEMORY.md`, OpenClaw `MEMORY.md` |
 | `all` | everything | Claude Code `~/.claude/CLAUDE.md`, Codex `AGENTS.md` |
 

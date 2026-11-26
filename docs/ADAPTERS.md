@@ -9,7 +9,7 @@ real install before v0.1 (see TASKS.md).
 
 | Agent | Loaded at session start | Budget | memplane writes | memplane harvests | Status |
 | --- | --- | --- | --- | --- | --- |
-| Hermes | `~/.hermes/memories/USER.md` and `MEMORY.md`, as a frozen snapshot | 1,375 / 2,200 chars (configurable) | Entries in both files, up to `share_of_budget` (default 0.5) | Entries it didn't write | Paths and limits from docs; delimiter TODO(verify) |
+| Hermes | `~/.hermes/memories/USER.md` and `MEMORY.md`, as a frozen snapshot | 1,375 / 2,200 chars (configurable) | Entries in both files, up to `share_of_budget` (default 0.5) | Entries it didn't write | Paths and limits from docs; delimiter verified from source (`"\n§\n"` join, no header, no trailing newline); fixture SYNTHETIC, TODO(verify) with a real file |
 | OpenClaw | Workspace `USER.md` and `MEMORY.md` | No hard cap; memplane defaults to 2,000 / 4,000 chars | Managed block in both | Edits inside our block (v0.0.1); `MEMORY.md` outside the block and daily notes (M1) | Paths from docs; default workspace `~/.openclaw/workspace` |
 | Claude Code | `~/.claude/CLAUDE.md`, project `CLAUDE.md`, auto-memory `MEMORY.md` index (first 200 lines or 25 KB) | memplane defaults to 4,000 chars | Managed block in `~/.claude/CLAUDE.md` | Edits inside our block; auto memory read-only (M1) | Verified |
 | Codex | `$CODEX_HOME/AGENTS.override.md` if present, else `AGENTS.md`, then project files | 32 KiB total (`project_doc_max_bytes`); memplane defaults to 4,000 chars | Managed block in `$CODEX_HOME/AGENTS.md` | Edits inside our block; `memories/` read-only (M1) | Verified; `doctor` warns if an override file hides AGENTS.md |
@@ -36,6 +36,7 @@ Everything outside the two comment lines belongs to the user and is never read a
 ## Sources
 
 - Hermes: https://hermes-agent.nousresearch.com/docs/user-guide/features/memory
+- Hermes on-disk format: `tools/memory_tool_store.py` in https://github.com/NousResearch/hermes-agent @ `4fd509e` (2026-11-06)
 - OpenClaw: https://docs.openclaw.ai/concepts/memory.md
 - Claude Code: https://code.claude.com/docs/en/memory
 - Codex AGENTS.md: https://developers.openai.com/codex/guides/agents-md
