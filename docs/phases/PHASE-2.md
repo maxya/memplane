@@ -39,6 +39,18 @@ Order: 1-2 are small and independent; 3-5 add the import/export paths; 6 is the 
 BLOCKED.md: real Gemini/OpenCode/Cursor files; the Gemini per-project private memory folder location (docs do
 not name it); whether Cursor User Rules can be read from disk.
 
+## Progress
+
+| # | Task | State |
+| --- | --- | --- |
+| 1 | Gemini CLI | done (synthetic fixture) |
+| 2 | OpenCode | done (synthetic fixture; never creates AGENTS.md by default) |
+| 3 | ChatGPT import | done (Portable Memory transfer fixture) |
+| 4 | Inbox TUI | done (also fixed colliding inbox ids) |
+| 5 | .mem export/import | done (L0; all canonical vectors; official sample bundles import) |
+| 6 | Project scopes | in progress |
+| 7 | Cursor | todo |
+
 ## Deferred
 
 (filled in during the phase)
