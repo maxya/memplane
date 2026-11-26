@@ -55,6 +55,10 @@ sync it records the mtimes it left behind, so its own writes do not trigger anot
 | `memory` | every other fact file | Hermes `MEMORY.md`, OpenClaw `MEMORY.md` |
 | `all` | everything | Claude Code `~/.claude/CLAUDE.md`, Codex `AGENTS.md` |
 
+Project files (`[projects.<slug>]`, see ADAPTERS.md) get only their project's facts (Cursor's rule also
+gets global facts), and entries harvested from them are scoped to the project. User-level files get only
+global facts, plus any scopes listed under `scopes` in memplane.toml.
+
 ## Why hashes, not markers
 
 Projected entries carry no ids or comments. memplane recognizes its own entries by a hash of their

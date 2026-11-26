@@ -1,7 +1,7 @@
 # memplane: notes for Claude Code
 
 memplane keeps one memory store (a git repo at `~/.memplane`) in sync with the memory files that
-Claude Code, Codex, Hermes and OpenClaw already load at startup. Every fact has provenance, facts
+Claude Code, Codex, Hermes, OpenClaw, Gemini CLI, OpenCode and Cursor already load at startup. Every fact has provenance, facts
 from untrusted sources are quarantined, and forgetting a fact removes it from every agent.
 
 Read `docs/PLAN.md` for the why, `spec/SPEC.md` for the format, and `TASKS.md` for what to build next.
@@ -34,6 +34,9 @@ cat $HOME/.claude/CLAUDE.md $HOME/.hermes/memories/USER.md
 | `src/sync/run.ts` | `runSync`: lock, register hand edits, secret scan, harvest sources, loop targets (2 passes), harvest -> propose, commit |
 | `src/sync/watch.ts` | `startWatch`: `memplane watch` (fs.watch on directories, debounce, interval, same lock) |
 | `src/sync/purge.ts` | `purgeFact`: `forget --purge` history rewrite with git plumbing |
+| `src/projects.ts` | Project scopes: `project add`, remote matching, the git guard for project files |
+| `src/import.ts`, `src/mem.ts` | `import chatgpt`; Portable Memory `.mem` export/import (`src/core/canonical.ts`, `src/core/transfer.ts` are their pure parts) |
+| `src/tui.ts` | `memplane inbox -i` |
 | `src/store.ts` | Store I/O: init, load facts, add, update, forget (+ tombstone), why, inbox, propose, secret quarantine, `commitStore` |
 | `src/index/` | SQLite FTS5 index (derived, never committed) |
 | `src/mcp/server.ts` | MCP server (SDK v2 `@modelcontextprotocol/server`, spec 2026-07-28) |

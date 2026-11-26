@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { paths } from "../src/paths.js";
-import { addFact, init } from "../src/store.js";
+import { projectAdd } from "../src/projects.js";
+import { addFact, init, loadCandidates } from "../src/store.js";
 import { runSync } from "../src/sync/run.js";
 import { startWatch } from "../src/sync/watch.js";
 import { fakeHome, files } from "./helpers.js";
@@ -94,6 +95,31 @@ describe("memplane watch: edits during a sync", () => {
     });
     try {
       await until(() => read(f.claude).includes("- Edited by the user mid-sync"), 3000);
+    } finally {
+      w.stop();
+    }
+  });
+});
+
+describe("memplane watch: project files", () => {
+  it("syncs an edit made inside a project's CLAUDE.local.md", async () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    const repo = join(ctx.home, "code", "app");
+    mkdirSync(repo, { recursive: true });
+    projectAdd(ctx, "app", repo);
+    addFact(ctx, "App fact", { trust: "user-stated", by: "user", via: "cli", scope: "project:app" });
+    const local = join(repo, "CLAUDE.local.md");
+    const log: string[] = [];
+    const w = startWatch(ctx, { debounceMs: 100, intervalMs: 60_000, log: (s) => log.push(s) });
+    try {
+      await until(() => read(local).includes("- App fact"), 3000);
+      await new Promise((r) => setTimeout(r, 300));
+      writeFileSync(
+        local,
+        read(local).replace("<!-- memplane:end -->", "- Learned in the project\n<!-- memplane:end -->"),
+      );
+      await until(() => loadCandidates(ctx).candidates.some((c) => c.text === "Learned in the project"), 3000);
     } finally {
       w.stop();
     }

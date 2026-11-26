@@ -3,7 +3,7 @@
 **One memory. Every agent. In git.**
 
 memplane keeps one memory store (a plain git repo) in sync with the memory files your agents already
-load at startup: **Claude Code, Codex, Hermes and OpenClaw**. Tell one agent something, and the others
+load at startup: **Claude Code, Codex, Hermes, OpenClaw, Gemini CLI, OpenCode and Cursor**. Tell one agent something, and the others
 know it next session. Forget it once, and it's gone from all of them.
 
 <!-- Demo GIF goes here once rendered: `npm run build && vhs demo/demo.tape` (writes demo/demo.gif). -->
@@ -33,6 +33,9 @@ everywhere when you change your mind.
   and keeps it from coming back. memplane never writes to an agent's own auto memory (Claude Code
   `projects/*/memory`, Codex `memories/`): a fact that also lives there stays until that agent drops it,
   but it is never harvested again.
+- **Knows your projects.** Project facts go to that project's personal files (Claude Code `CLAUDE.local.md`,
+  a Cursor rule), never into files your team commits.
+- **Imports and exports.** Bring in ChatGPT's memory list; export or import Portable Memory `.mem` bundles.
 - **Uses plain git.** `git log` shows how your memory changed. Sync between machines with your own remote.
 
 ## Quick start

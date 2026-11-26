@@ -54,6 +54,8 @@ export function startWatch(ctx: Ctx, opts: WatchOptions = {}): Watcher {
       const t = targetConfig(cfg, a.name);
       if (!t.enabled || !a.detect(ctx.home, t)) continue;
       out.push(...a.files(ctx.home, t).map((f) => f.path), ...(a.sources?.(ctx.home, t) ?? []).map((s) => s.path));
+      for (const proj of Object.values(cfg.projects))
+        if (proj.path && existsSync(proj.path)) out.push(...(a.projectFiles?.(proj.path, t) ?? []).map((f) => f.path));
     }
     return out;
   };

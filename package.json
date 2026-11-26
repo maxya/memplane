@@ -1,7 +1,7 @@
 {
   "name": "memplane",
   "version": "0.1.0",
-  "description": "One memory, every agent, in git. Keeps Claude Code, Codex, Hermes and OpenClaw memory in sync, with provenance, quarantine and forget-everywhere.",
+  "description": "One memory, every agent, in git. Keeps Claude Code, Codex, Hermes, OpenClaw, Gemini CLI, OpenCode and Cursor memory in sync, with provenance, quarantine and forget-everywhere.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -37,7 +37,11 @@
     "codex",
     "hermes",
     "openclaw",
-    "git"
+    "git",
+    "gemini-cli",
+    "opencode",
+    "cursor",
+    "portable-memory"
   ],
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
