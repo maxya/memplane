@@ -1,0 +1,23 @@
+# Blocked: things only Max can do
+
+Nothing here stops the work. Each item says exactly what is needed.
+
+## Phase 1 (v0.1)
+
+- **Real agent files for golden fixtures.** The fixtures in `test/fixtures/<agent>/` are SYNTHETIC (see each
+  `SOURCE.md`). Copy your real files, with private lines replaced but whitespace, headers and delimiters kept:
+  `~/.hermes/memories/USER.md` and `MEMORY.md`, `~/.hermes/config.yaml` (only the `memory:` section),
+  `~/.claude/CLAUDE.md`, one `~/.claude/projects/<p>/memory/MEMORY.md`, `~/.codex/AGENTS.md`,
+  `~/.codex/memories/` (or `memories_v2/`) listing + one file, OpenClaw `USER.md` / `MEMORY.md`. Then remove
+  `TODO(verify)` where the real file confirms the format.
+- **Codex `memories_v2/` layout.** Not documented (https://learn.chatgpt.com/docs/customization/memories says only
+  "generated summaries and supporting evidence"). memplane harvests `*.md` bullet lines from it read-only.
+  Need: `ls -R ~/.codex/memories_v2` from a real install.
+- **Windows CI.** `.github/workflows/ci.yml` runs windows-latest, but nothing was pushed (pushing is yours).
+  Push the branch and send me the failing log, if any.
+- **npm release 0.1.0.** Claim `memplane` on npm (and the GitHub org), then `npm publish`. The plugin's
+  `mcp.json` runs `npx memplane mcp`, which only works once the package is published.
+- **Demo GIF.** `vhs` is not installed here. Install it (`pacman -S vhs` or https://github.com/charmbracelet/vhs)
+  and run `vhs demo/demo.tape`; it writes `demo/demo.gif`, which the README already references.
+- **Claude Code plugin install.** I ran `claude plugin validate plugin` (read-only). A real install changes your
+  `~/.claude` settings, so I did not do it. To try it: `claude --plugin-dir ./plugin` (session only).
