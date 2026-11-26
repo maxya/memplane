@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "memplane",
+  "version": "0.0.1",
+  "description": "One memory, every agent, in git: a skill for using the user's shared memory, plus the memplane MCP server.",
+  "license": "Apache-2.0",
+  "keywords": ["memory", "mcp", "agents", "git"]
+}

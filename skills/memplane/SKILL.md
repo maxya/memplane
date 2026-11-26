@@ -1,6 +1,8 @@
 ---
 name: memplane
 description: Use the user's shared long-term memory (memplane). Search it before asking the user for context they may have given before; save durable facts the user states about themselves, their preferences, tools and environment.
+license: Apache-2.0
+compatibility: Needs the memplane CLI (Node 22+) on PATH or through npx, which runs the `memplane` MCP server.
 ---
 
 # memplane
@@ -28,6 +30,14 @@ Never add:
 - temporary task state ("currently fixing bug X").
 
 Keep each fact to one short sentence in plain words.
+
+A fact you add is screened. It may wait in the user's inbox (`memplane inbox`) instead of being saved, for
+example if it looks like an instruction, a URL, a command or a secret. That is expected; tell the user.
+
+## When facts reach other agents
+
+Facts added through MCP are written to the store at once, but other agents see them in their own memory files
+only after the next `memplane sync` (or immediately if the user runs `memplane watch`).
 
 ## Forgetting
 

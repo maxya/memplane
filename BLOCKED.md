@@ -19,5 +19,7 @@ Nothing here stops the work. Each item says exactly what is needed.
   `mcp.json` runs `npx memplane mcp`, which only works once the package is published.
 - **Demo GIF.** `vhs` is not installed here. Install it (`pacman -S vhs` or https://github.com/charmbracelet/vhs)
   and run `vhs demo/demo.tape`; it writes `demo/demo.gif`, which the README already references.
-- **Claude Code plugin install.** I ran `claude plugin validate plugin` (read-only). A real install changes your
-  `~/.claude` settings, so I did not do it. To try it: `claude --plugin-dir ./plugin` (session only).
+- **Claude Code plugin install (optional).** Verified without installing: `claude plugin validate plugin` passes,
+  and `claude --plugin-dir ./plugin plugin details memplane` loads the skill and the MCP server. A persistent install
+  changes your `~/.claude` settings, so it is yours to do. The listing icon (`plugin/.claude-plugin/icon.png`,
+  512-2048 px square) is only needed to submit to Anthropic's directory.

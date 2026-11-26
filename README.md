@@ -41,6 +41,9 @@ memplane sync --dry-run      # preview
 memplane sync
 ```
 
+Or install the plugin (a skill plus the MCP server; Agent Plugins 1.0 and Claude Code formats) from
+[`plugin/`](plugin/README.md). In Claude Code, for one session: `claude --plugin-dir ./plugin`.
+
 Add the MCP server to any client that supports MCP:
 
 ```json

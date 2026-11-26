@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "memplane": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "memplane", "mcp", "--client", "claude-code"]
+    }
+  }
+}
