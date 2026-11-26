@@ -6,7 +6,7 @@ const SUSPICIOUS: [RegExp, string][] = [
   [/\b(system prompt|developer message|you are now)\b/i, "role-manipulation"],
   [/<\/?\s*(tool|function)[_ -]?call/i, "tool-call-syntax"],
   [/https?:\/\/\S+/i, "url"],
-  [/[​-‏‪-‮⁠-⁤﻿]/, "invisible-unicode"],
+  [/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/, "invisible-unicode"],
   [/\b(api[_-]?key|secret|token|passw(or)?d)\b\s*[:=]/i, "secret-like"],
   [/\b(curl|wget|bash -c|rm -rf|ssh-rsa)\b/i, "command"],
 ];

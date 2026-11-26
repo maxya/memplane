@@ -34,6 +34,7 @@ share_of_budget = 1.0
 enabled = true
 share_of_budget = 0.5   # leave half of Hermes's memory for its own learning
 # path = "~/.hermes"    # defaults to $HERMES_HOME or ~/.hermes
+# max_chars overrides the limits Hermes sets in ~/.hermes/config.yaml (memory.*_char_limit)
 
 [targets.openclaw]
 enabled = true

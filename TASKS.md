@@ -21,7 +21,7 @@ Work top to bottom. Each item lists what "done" means. Tick the box when `npm ru
 ## M1: v0.1 MVP (target: Jan 10)
 
 - [x] **Verify Hermes on-disk format.** Copy a real `~/.hermes/memories/MEMORY.md` and `USER.md` (scrub private lines) into `test/fixtures/hermes/`. Confirm the delimiter and whether Hermes writes a header. Done: a golden test reads the fixture, round-trips it with no changes to Hermes's entries, and `TODO(verify)` is removed from `hermes.ts`.
-- [ ] **Read Hermes limits from `~/.hermes/config.yaml`** (`memory_char_limit`, `user_char_limit`) when present; `max_chars` in memplane.toml still wins. Done: test with a fixture config.
+- [x] **Read Hermes limits from `~/.hermes/config.yaml`** (`memory_char_limit`, `user_char_limit`) when present; `max_chars` in memplane.toml still wins. Done: test with a fixture config.
 - [ ] **Golden fixtures for Claude Code, Codex and OpenClaw** from real files. Done: tests prove content outside the managed block is byte-identical after sync.
 - [ ] **`memplane watch`.** Watch target files and `facts/` (debounce 2 s) plus a 10-minute interval; reuse the sync lock; log one line per sync. Done: an integration test edits a Hermes file and sees the fact appear in CLAUDE.md within the debounce window.
 - [ ] **Read-only harvest sources.** Harvest new bullet points from Claude Code auto memory (`~/.claude/projects/*/memory/*.md`), Codex (`$CODEX_HOME/memories/memory_summary.md` and `MEMORY.md`, or `memories_v2/`), and OpenClaw `MEMORY.md` outside our block. Never write to them. Keep per-source `seen` hashes in state. Done: fixtures + tests; `doctor` lists sources.
@@ -74,4 +74,6 @@ Record decisions here as you make them (date, decision, why).
 - 2026-11-26: Hermes format taken from Hermes's source (`tools/memory_tool_store.py` @ 4fd509e), not guessed: split on the full `"\n§\n"` delimiter, write `join` with no trailing newline, strip a BOM, accept CRLF. The fixture is SYNTHETIC until a real file arrives (BLOCKED.md), so `TODO(verify)` stays in `hermes.ts` for that one point.
 - 2026-11-26: Entries harvested from a `profile` file (Hermes/OpenClaw `USER.md`) go to `facts/from-<agent>-profile.md`, which feeds `profile` targets. Before, they went to `from-<agent>.md` and were copied into every `MEMORY.md`.
 - 2026-11-26: "Already present as theirs" compares whitespace-normalized text, so a multi-line agent entry is not projected again as its one-line stored copy.
+- 2026-11-26: Hermes `config.yaml` is read by a ~40-line scoped reader (flat keys under top-level `memory:`), not a YAML library: no new dependency for four keys. A store Hermes disabled (`memory_enabled: false`) is skipped, because Hermes neither loads nor accepts writes to it.
+- 2026-11-26: Source files carry invisible characters only as `\u` escapes (the policy regex had literal ones).
 - 2026-11-26: `test/fixtures` is excluded from Biome: fixtures must stay byte-exact (Biome 2.6 formats Markdown and added trailing newlines).

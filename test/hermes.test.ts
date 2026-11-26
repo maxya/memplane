@@ -29,7 +29,7 @@ describe("hermes on-disk format (golden)", () => {
   });
 
   it("strips a UTF-8 BOM and accepts CRLF delimiters", () => {
-    expect(parseHermes("﻿a\r\n§\r\nb")).toEqual(["a", "b"]);
+    expect(parseHermes("\uFEFFa\r\n§\r\nb")).toEqual(["a", "b"]);
   });
 
   it("round-trips a Hermes file byte for byte", () => {
@@ -87,5 +87,59 @@ describe("hermes on-disk format (golden)", () => {
     writeFileSync(f.hermesMemory, "");
     runSync(ctx);
     expect(readFileSync(f.hermesMemory, "utf8")).toBe("");
+  });
+});
+
+describe("hermes config.yaml limits", () => {
+  const withConfig = (yaml: string) => {
+    const ctx = fakeHome({ agents: ["hermes"] });
+    writeFileSync(join(ctx.home, ".hermes", "config.yaml"), yaml);
+    return ctx;
+  };
+  const budgets = (home: string, cfg?: Parameters<typeof hermes.files>[1]) =>
+    Object.fromEntries(hermes.files(home, cfg).map((f) => [f.path.split(/[/\\]/).pop(), f.budget.max]));
+
+  it("reads memory.memory_char_limit and memory.user_char_limit", () => {
+    const ctx = withConfig(fixture("config.yaml"));
+    expect(budgets(ctx.home)).toEqual({ "USER.md": 1500, "MEMORY.md": 3000 });
+  });
+
+  it("falls back to the documented defaults without a config", () => {
+    const ctx = fakeHome({ agents: ["hermes"] });
+    expect(budgets(ctx.home)).toEqual({ "USER.md": 1375, "MEMORY.md": 2200 });
+  });
+
+  it("lets max_chars in memplane.toml win", () => {
+    const ctx = withConfig(fixture("config.yaml"));
+    expect(budgets(ctx.home, { enabled: true, share_of_budget: 0.5, max_chars: 900 })).toEqual({
+      "USER.md": 900,
+      "MEMORY.md": 900,
+    });
+  });
+
+  it("ignores keys of the same name outside the memory section, and comments", () => {
+    const ctx = withConfig(
+      "display:\n  memory_char_limit: 1\nmemory:\n  # memory_char_limit: 5\n  memory_char_limit: 2500 # tuned\n\n  nested:\n    user_char_limit: 7\nother: 1\n",
+    );
+    expect(budgets(ctx.home)).toEqual({ "USER.md": 1375, "MEMORY.md": 2500 });
+  });
+
+  it("skips a store Hermes has disabled", () => {
+    const ctx = withConfig("memory:\n  memory_enabled: false\n  user_profile_enabled: true\n");
+    expect(Object.keys(budgets(ctx.home))).toEqual(["USER.md"]);
+  });
+
+  it("uses the limit during sync", () => {
+    const ctx = withConfig("memory:\n  memory_char_limit: 120\n");
+    init(ctx);
+    for (let i = 0; i < 10; i++)
+      addFact(ctx, `Environment fact ${i} padded out to take some room`, {
+        trust: "user-stated",
+        by: "user",
+        via: "cli",
+        file: "environment.md",
+      });
+    runSync(ctx);
+    expect([...readFileSync(files(ctx).hermesMemory, "utf8")].length).toBeLessThanOrEqual(60); // share 0.5
   });
 });
