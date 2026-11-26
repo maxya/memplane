@@ -1,0 +1,72 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { paths } from "../src/paths.js";
+import { addFact, init } from "../src/store.js";
+import { startWatch } from "../src/sync/watch.js";
+import { fakeHome, files } from "./helpers.js";
+
+const read = (p: string) => (existsSync(p) ? readFileSync(p, "utf8") : "");
+
+async function until(cond: () => boolean, timeoutMs: number): Promise<number> {
+  const t0 = Date.now();
+  while (!cond()) {
+    if (Date.now() - t0 > timeoutMs) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return Date.now() - t0;
+}
+
+describe("memplane watch", () => {
+  it("syncs a Hermes edit into CLAUDE.md within the 2 s debounce window, one log line per sync", async () => {
+    const ctx = fakeHome({ agents: ["hermes", "claude-code"] });
+    const f = files(ctx);
+    init(ctx);
+    const log: string[] = [];
+    const w = startWatch(ctx, { log: (s) => log.push(s) }); // defaults: 2 s debounce, 10 min interval
+    try {
+      await until(() => log.length >= 1, 5000); // initial sync on start
+      writeFileSync(f.hermesMemory, "Deploys run through Gitea Actions");
+      const elapsed = await until(() => read(f.claude).includes("- Deploys run through Gitea Actions"), 6000);
+      expect(elapsed).toBeLessThan(2000 + 1500); // debounce + one sync, with slack for slow CI
+      expect(elapsed).toBeGreaterThanOrEqual(1900); // it did wait for the debounce
+      expect(log.every((l) => /^\d{4}-\d\d-\d\dT.* sync: /.test(l))).toBe(true);
+      const n = log.length;
+      await new Promise((r) => setTimeout(r, 2600)); // our own writes must not trigger another sync
+      expect(log.length).toBe(n);
+    } finally {
+      w.stop();
+    }
+  }, 15000);
+
+  it("picks up a fact added to facts/ and runs on the interval", async () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    const log: string[] = [];
+    const w = startWatch(ctx, { debounceMs: 100, intervalMs: 400, log: (s) => log.push(s) });
+    try {
+      await until(() => log.length >= 1, 3000);
+      addFact(ctx, "Prefers dark mode", { trust: "user-stated", by: "user", via: "cli" });
+      await until(() => read(files(ctx).claude).includes("Prefers dark mode"), 3000);
+      const n = log.length;
+      await until(() => log.length >= n + 2, 3000); // interval ticks keep coming
+    } finally {
+      w.stop();
+    }
+  }, 10000);
+
+  it("skips a tick while another sync holds the lock", async () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    writeFileSync(paths(ctx).lock, "12345");
+    const log: string[] = [];
+    const w = startWatch(ctx, { debounceMs: 50, intervalMs: 60_000, log: (s) => log.push(s) });
+    try {
+      await until(() => log.length >= 1, 3000);
+      expect(log[0]).toMatch(/skipped: another memplane sync is running/);
+      expect(read(join(ctx.store, ".memplane", "sync.lock"))).toBe("12345"); // not stolen
+    } finally {
+      w.stop();
+    }
+  });
+});

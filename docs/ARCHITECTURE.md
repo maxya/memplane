@@ -37,6 +37,13 @@ a compiler decides what goes where, and the MCP server reads a rebuildable index
 5. If anything was accepted, run a second pass so it reaches every other agent now.
 6. Commit with trailers (`Memplane-Targets`, `Memplane-Harvested`).
 
+## Watch (`src/sync/watch.ts`)
+
+`memplane watch` syncs on change and on a timer. It watches the directories of every target and source file
+and `facts/` (directories, because files are replaced atomically), waits 2 s after the last change, and also
+syncs every 10 minutes. It takes the same lock as `memplane sync`: a busy lock skips that tick. After each
+sync it records the mtimes it left behind, so its own writes do not trigger another sync. One log line per sync.
+
 ## Roles
 
 | Role | Facts it receives | Files |

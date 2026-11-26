@@ -7,9 +7,10 @@ import { doctor } from "./doctor.js";
 import { openIndex } from "./index/build.js";
 import { serve } from "./mcp/server.js";
 import { defaultCtx, paths } from "./paths.js";
-import { addFact, forget, init, listInbox, loadCandidates, resolveInbox, why } from "./store.js";
+import { addFact, forget, init, isInitialized, listInbox, loadCandidates, resolveInbox, why } from "./store.js";
 import { purgeFact } from "./sync/purge.js";
 import { runSync } from "./sync/run.js";
+import { startWatch } from "./sync/watch.js";
 
 const ctx = defaultCtx();
 const program = new Command();
@@ -140,6 +141,26 @@ program
     if (r.commit) console.log(`committed ${r.commit}`);
     const pending = listInbox(ctx).length;
     if (pending) console.log(`${pending} item(s) waiting in the inbox: run \`memplane inbox\``);
+  });
+
+program
+  .command("watch")
+  .description("sync whenever an agent file or facts/ changes (debounced), and every few minutes")
+  .option("--debounce <seconds>", "wait this long after the last change", "2")
+  .option("--interval <minutes>", "also sync on this interval", "10")
+  .action((o: { debounce: string; interval: string }) => {
+    const debounceMs = Number(o.debounce) * 1000;
+    const intervalMs = Number(o.interval) * 60_000;
+    if (!(debounceMs >= 0) || !(intervalMs > 0)) return fail("--debounce and --interval must be positive numbers");
+    if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
+    const w = startWatch(ctx, { debounceMs, intervalMs });
+    console.log(`Watching (debounce ${o.debounce}s, every ${o.interval} min). Ctrl-C to stop.`);
+    const stop = () => {
+      w.stop();
+      process.exit(0);
+    };
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
   });
 
 const inbox = program.command("inbox").description("review quarantined facts and forget requests");
