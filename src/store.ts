@@ -14,15 +14,18 @@ import {
 } from "./core/ledger.js";
 import { decide, screen } from "./core/policy.js";
 import { harvestFile } from "./core/roles.js";
+import { findSecrets, redact } from "./core/secrets.js";
 import { type Ctx, paths } from "./paths.js";
 import { sha } from "./sync/fsutil.js";
 import { commit, git } from "./sync/git.js";
 
 const now = () => new Date().toISOString();
 
+const QUARANTINE_IGNORE = ".memplane/quarantine/";
 const GITIGNORE = `.memplane/index.sqlite*
 .memplane/sync.lock
 .memplane/state/
+${QUARANTINE_IGNORE}
 `;
 const GITATTRIBUTES = `.memplane/ledger.jsonl merge=union
 .memplane/tombstones.jsonl merge=union
@@ -51,7 +54,7 @@ export function init(ctx: Ctx): { created: boolean } {
   writeIfMissing(p.ledger, "");
   writeIfMissing(p.tombstones, "");
   if (!existsSync(join(ctx.store, ".git"))) git(ctx.store, ["init", "-q"]);
-  commit(ctx.store, "memplane: init store");
+  commitStore(ctx, "memplane: init store");
   return { created };
 }
 
@@ -218,6 +221,88 @@ export function proposeUpdate(
   return { status: "quarantined", cid: item.cid, reasons };
 }
 
+// ---------- secret scan ----------
+
+const parkedPath = (ctx: Ctx) => join(paths(ctx).meta, "quarantine", "secrets.jsonl");
+
+function park(ctx: Ctx, cid: string, text: string) {
+  const p = parkedPath(ctx);
+  mkdirSync(dirname(p), { recursive: true, mode: 0o700 });
+  writeFileSync(p, `${JSON.stringify({ cid, text })}\n`, { flag: "a", mode: 0o600 });
+}
+
+function unpark(ctx: Ctx, cid: string) {
+  const p = parkedPath(ctx);
+  if (!existsSync(p)) return;
+  const keep = readFileSync(p, "utf8")
+    .split("\n")
+    .filter((l) => l && (JSON.parse(l) as { cid: string }).cid !== cid);
+  writeFileSync(p, keep.map((l) => `${l}\n`).join(""), { mode: 0o600 });
+}
+
+/** Make sure the quarantine folder is git-ignored, also in stores created before it existed. */
+function ensureQuarantineIgnored(ctx: Ctx) {
+  const gi = join(ctx.store, ".gitignore");
+  const cur = existsSync(gi) ? readFileSync(gi, "utf8") : "";
+  if (cur.split(/\r?\n/).includes(QUARANTINE_IGNORE)) return;
+  writeFileSync(gi, `${cur}${cur === "" || cur.endsWith("\n") ? "" : "\n"}${QUARANTINE_IGNORE}\n`, { mode: 0o600 });
+}
+
+const secretReasons = (text: string) => [...new Set(findSecrets(text).map((h) => `secret:${h.kind}`))];
+
+/**
+ * Pre-commit secret scan over every fact file and the inbox (both are committed). A fact with a key-shaped string
+ * is removed from its file and parked in the inbox with redacted text; inbox items get the same treatment. The
+ * original text only ever lives in the git-ignored, 0600 quarantine file. Returns how many items it moved.
+ */
+export function quarantineSecrets(ctx: Ctx): number {
+  ensureQuarantineIgnored(ctx);
+  let moved = 0;
+  for (;;) {
+    const hit = loadFacts(ctx).find((f) => findSecrets(f.text).length > 0);
+    if (!hit) break;
+    const abs = join(paths(ctx).facts, hit.file);
+    const lines = readFileSync(abs, "utf8").split("\n");
+    lines.splice(hit.line - 1, 1);
+    writeFileSync(abs, lines.join("\n"), { mode: 0o600 });
+    const by = fold(readLedger(paths(ctx).ledger)).get(hit.id)?.events[0]?.by ?? "user";
+    const items = listInbox(ctx);
+    const item: InboxItem = {
+      cid: `c${newFactId().slice(1, 11)}`,
+      kind: "fact",
+      text: redact(hit.text),
+      by,
+      via: "secret-scan",
+      reasons: secretReasons(hit.text),
+      at: now(),
+      file: hit.file,
+      secret: true,
+    };
+    park(ctx, item.cid, hit.text);
+    saveInbox(ctx, [...items, item]);
+    moved++;
+  }
+  const items = listInbox(ctx);
+  let dirty = false;
+  for (const i of items) {
+    if (i.secret || !i.text || findSecrets(i.text).length === 0) continue;
+    park(ctx, i.cid, i.text);
+    i.reasons = [...new Set([...i.reasons, ...secretReasons(i.text)])];
+    i.text = redact(i.text);
+    i.secret = true;
+    dirty = true;
+    moved++;
+  }
+  if (dirty) saveInbox(ctx, items);
+  return moved;
+}
+
+/** Commit the store, after the secret scan. Every commit memplane makes goes through here. */
+export function commitStore(ctx: Ctx, subject: string, trailers: Record<string, string> = {}): string | null {
+  const moved = quarantineSecrets(ctx);
+  return commit(ctx.store, subject, moved ? { ...trailers, "Memplane-Secrets-Quarantined": String(moved) } : trailers);
+}
+
 export function tombstoneHashes(ctx: Ctx): Set<string> {
   const p = paths(ctx).tombstones;
   if (!existsSync(p)) return new Set();
@@ -277,6 +362,8 @@ export interface InboxItem {
   source?: LedgerEvent["source"];
   /** Fact file (relative to facts/) an approved fact goes to. */
   file?: string;
+  /** `text` is redacted; the original is parked, git-ignored, in .memplane/quarantine/secrets.jsonl. */
+  secret?: boolean;
 }
 
 export function listInbox(ctx: Ctx): InboxItem[] {
@@ -297,6 +384,18 @@ export function enqueue(ctx: Ctx, item: Omit<InboxItem, "cid" | "at">): InboxIte
   const dup = items.find((i) => i.kind === item.kind && i.text === item.text && i.id === item.id);
   if (dup) return dup;
   const full: InboxItem = { ...item, cid: `c${newFactId().slice(1, 11)}`, at: now() };
+  if (full.text && !full.secret && findSecrets(full.text).length) {
+    // Never keep a secret in the (committed) inbox, not even until the next commit.
+    park(ctx, full.cid, full.text);
+    full.reasons = [...new Set([...full.reasons, ...secretReasons(full.text)])];
+    full.text = redact(full.text);
+    full.secret = true;
+    const same = items.find((i) => i.kind === full.kind && i.text === full.text && i.id === full.id);
+    if (same) {
+      unpark(ctx, full.cid);
+      return same;
+    }
+  }
   saveInbox(ctx, [...items, full]);
   return full;
 }
@@ -305,6 +404,12 @@ export function resolveInbox(ctx: Ctx, cid: string, approve: boolean): InboxItem
   const items = listInbox(ctx);
   const item = items.find((i) => i.cid === cid);
   if (!item) return null;
+  if (approve && item.secret)
+    throw new Error(
+      `Inbox item ${cid} contains a secret (${item.reasons.join(", ")}). memplane never stores secrets, because they ` +
+        `would spread to every agent and into git. Keep it in a password manager and run \`memplane inbox reject ${cid}\`.`,
+    );
+  if (item.secret) unpark(ctx, cid);
   if (approve && item.kind === "fact" && item.text)
     addFact(ctx, item.text, {
       trust: "user-confirmed",

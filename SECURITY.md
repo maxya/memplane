@@ -12,6 +12,7 @@ here than in any single agent. Memory and context poisoning is ASI06 in OWASP's 
   invisible Unicode; anything that fails goes to the inbox.
 - An agent can only *request* a forget through MCP; you confirm it with `memplane inbox`.
 - The store directory is created `0700`, and its files `0600`.
+- Key-shaped strings are never committed, projected or kept in the inbox in plain text (see the table).
 - Every fact can answer `memplane why <id>`: who wrote it, when, from which file, and at what trust.
 - memplane writes only inside its own region of agent files, using atomic writes with an mtime check.
 
@@ -22,7 +23,7 @@ here than in any single agent. Memory and context poisoning is ASI06 in OWASP's 
 | A web page or tool output plants a "fact" | `external` always quarantined; screening |
 | A compromised agent writes poison into its own memory file | Harvested lines are `agent-inferred` and screened; failures wait in the inbox |
 | A compromised agent wipes memory through MCP | Forget requests need user confirmation |
-| Secrets leak into memory, then into git | Screening now; pre-commit secret scan planned (TASKS.md) |
+| Secrets leak into memory, then into git | Screening flags key-shaped strings (AWS, GitHub, Slack, API keys, private key headers, high-entropy tokens); before projection and before every commit, facts and inbox items holding one are moved out of git: the inbox keeps a redacted copy, the original sits in git-ignored `.memplane/quarantine/` (0600), and approving it is refused |
 | Tampering with the store on disk | File permissions; signed commits planned (v0.3); full history in git |
 | "Forget" is not really forgotten | Tombstones block re-harvest; `forget --purge` (planned) rewrites history |
 

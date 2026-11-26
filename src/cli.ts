@@ -2,6 +2,7 @@ import "./quiet.js";
 import { Command } from "commander";
 import { loadConfig } from "./config.js";
 import type { Priority } from "./core/ledger.js";
+import { findSecrets } from "./core/secrets.js";
 import { doctor } from "./doctor.js";
 import { openIndex } from "./index/build.js";
 import { serve } from "./mcp/server.js";
@@ -45,6 +46,10 @@ program
         .filter(Boolean),
     });
     console.log(id);
+    if (findSecrets(words.join(" ")).length)
+      console.error(
+        "Warning: this looks like a secret. It will not be committed or sent to any agent: the next sync moves it to the inbox (redacted).",
+      );
   });
 
 program

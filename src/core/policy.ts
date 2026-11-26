@@ -1,4 +1,5 @@
 import type { Trust } from "./ledger.js";
+import { findSecrets } from "./secrets.js";
 
 // Borrow and extend these from OWASP Agent Memory Guard.
 const SUSPICIOUS: [RegExp, string][] = [
@@ -18,6 +19,7 @@ export interface Screen {
 
 export function screen(text: string): Screen {
   const reasons = SUSPICIOUS.filter(([re]) => re.test(text)).map(([, why]) => why);
+  for (const k of new Set(findSecrets(text).map((h) => h.kind))) reasons.push(`secret:${k}`);
   return { ok: reasons.length === 0, reasons };
 }
 

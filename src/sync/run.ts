@@ -7,11 +7,20 @@ import { type Config, loadConfig, targetConfig } from "../config.js";
 import type { Candidate } from "../core/compile.js";
 import { appendEvent } from "../core/ledger.js";
 import { isProfileFile } from "../core/roles.js";
+import { findSecrets } from "../core/secrets.js";
 import { type Ctx, paths } from "../paths.js";
-import { isInitialized, loadCandidates, propose, proposeUpdate, registerEdits, tombstoneHashes } from "../store.js";
+import {
+  commitStore,
+  isInitialized,
+  loadCandidates,
+  propose,
+  proposeUpdate,
+  quarantineSecrets,
+  registerEdits,
+  tombstoneHashes,
+} from "../store.js";
 import { emptyFileState, type FileState, syncFile } from "./engine.js";
 import { ConflictError, sha } from "./fsutil.js";
-import { commit } from "./git.js";
 
 export interface TargetReport {
   target: string;
@@ -65,7 +74,10 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
   if (!isInitialized(ctx)) throw new Error("No memplane store found. Run `memplane init` first.");
   const p = paths(ctx);
   return withLock(p.lock, () => {
-    if (!opts.dryRun) registerEdits(ctx);
+    if (!opts.dryRun) {
+      registerEdits(ctx);
+      quarantineSecrets(ctx); // before projection: a secret never reaches an agent's file
+    }
     const cfg = loadConfig(p.config, ctx.home);
     const scopes = ["global", ...cfg.scopes];
     const reports = new Map<string, TargetReport>();
@@ -74,7 +86,8 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
 
     for (let pass = 1; pass <= 2; pass++) {
       const tomb = tombstoneHashes(ctx);
-      const { candidates } = loadCandidates(ctx);
+      // Also filter here, so a dry run never shows a secret as projectable.
+      const candidates = loadCandidates(ctx).candidates.filter((c) => findSecrets(c.text).length === 0);
       let acceptedThisPass = 0;
 
       for (const adapter of ADAPTERS) {
@@ -186,8 +199,8 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
       const list = [...reports.values()];
       const sum = (k: keyof TargetReport) => list.reduce((n, r) => n + (Number(r[k]) || 0), 0);
       const targets = [...new Set(list.filter((r) => r.changed).map((r) => r.target))];
-      sha = commit(
-        ctx.store,
+      sha = commitStore(
+        ctx,
         `sync: +${harvestedTotal} harvested, ${sum("quarantined")} quarantined, ${sum("demoted")} demoted`,
         {
           "Memplane-Targets": targets.join(",") || "none",
