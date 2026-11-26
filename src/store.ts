@@ -27,7 +27,9 @@ const GITIGNORE = `.memplane/index.sqlite*
 .memplane/state/
 ${QUARANTINE_IGNORE}
 `;
-const GITATTRIBUTES = `.memplane/ledger.jsonl merge=union
+const EOL_ATTR = "* text=auto eol=lf";
+const GITATTRIBUTES = `${EOL_ATTR}
+.memplane/ledger.jsonl merge=union
 .memplane/tombstones.jsonl merge=union
 `;
 const SEED_FILES: Record<string, string> = {
@@ -240,12 +242,16 @@ function unpark(ctx: Ctx, cid: string) {
   writeFileSync(p, keep.map((l) => `${l}\n`).join(""), { mode: 0o600 });
 }
 
+/** Append `line` to a file unless present: upgrades stores created by older versions. */
+function ensureLine(path: string, line: string) {
+  const cur = existsSync(path) ? readFileSync(path, "utf8") : "";
+  if (cur.split(/\r?\n/).includes(line)) return;
+  writeFileSync(path, `${cur}${cur === "" || cur.endsWith("\n") ? "" : "\n"}${line}\n`, { mode: 0o600 });
+}
+
 /** Make sure the quarantine folder is git-ignored, also in stores created before it existed. */
 function ensureQuarantineIgnored(ctx: Ctx) {
-  const gi = join(ctx.store, ".gitignore");
-  const cur = existsSync(gi) ? readFileSync(gi, "utf8") : "";
-  if (cur.split(/\r?\n/).includes(QUARANTINE_IGNORE)) return;
-  writeFileSync(gi, `${cur}${cur === "" || cur.endsWith("\n") ? "" : "\n"}${QUARANTINE_IGNORE}\n`, { mode: 0o600 });
+  ensureLine(join(ctx.store, ".gitignore"), QUARANTINE_IGNORE);
 }
 
 const secretReasons = (text: string) => [...new Set(findSecrets(text).map((h) => `secret:${h.kind}`))];
@@ -299,6 +305,7 @@ export function quarantineSecrets(ctx: Ctx): number {
 
 /** Commit the store, after the secret scan. Every commit memplane makes goes through here. */
 export function commitStore(ctx: Ctx, subject: string, trailers: Record<string, string> = {}): string | null {
+  ensureLine(join(ctx.store, ".gitattributes"), EOL_ATTR); // LF in git on every machine (Windows autocrlf)
   const moved = quarantineSecrets(ctx);
   return commit(ctx.store, subject, moved ? { ...trailers, "Memplane-Secrets-Quarantined": String(moved) } : trailers);
 }

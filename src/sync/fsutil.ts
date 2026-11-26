@@ -16,5 +16,36 @@ export function writeAtomic(path: string, content: string, expectedMtimeMs: numb
     rmSync(tmp);
     throw new ConflictError(`${path} changed during sync; retrying next cycle`);
   }
-  renameSync(tmp, path);
+  try {
+    renameWithRetry(tmp, path);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+const RETRYABLE = new Set(["EPERM", "EBUSY", "EACCES"]);
+const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * rename(), retried a few times on EPERM/EBUSY/EACCES: on Windows, replacing a file that another process (an
+ * editor, an indexer, the agent) has open fails briefly. Other errors are thrown at once.
+ */
+export function renameWithRetry(
+  src: string,
+  dst: string,
+  rename: (a: string, b: string) => void = renameSync,
+  waitMs = 50,
+  attempts = 5,
+): void {
+  for (let i = 1; ; i++) {
+    try {
+      rename(src, dst);
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code ?? "";
+      if (!RETRYABLE.has(code) || i >= attempts) throw e;
+      if (waitMs > 0) sleepSync(waitMs * i);
+    }
+  }
 }

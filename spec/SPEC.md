@@ -23,6 +23,9 @@ This document is the part other tools can adopt. The CLI is one implementation o
     └── index.sqlite           # derived full-text index (git-ignored)
 ```
 
+Text files in the store are UTF-8 with LF line endings in git (`.gitattributes`: `* text=auto eol=lf`).
+Readers MUST also accept CRLF.
+
 ## 2. Fact lines
 
 A fact is one Markdown list item ending with a caret and an id:

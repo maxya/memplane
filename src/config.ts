@@ -34,6 +34,7 @@ share_of_budget = 1.0
 enabled = true
 share_of_budget = 0.5   # leave half of Hermes's memory for its own learning
 # path = "~/.hermes"    # defaults to $HERMES_HOME or ~/.hermes
+# On Windows use a TOML literal string (single quotes), e.g. path = 'C:Usersyou.hermes'
 # max_chars overrides the limits Hermes sets in ~/.hermes/config.yaml (memory.*_char_limit)
 
 [targets.openclaw]
@@ -53,7 +54,7 @@ export function parseConfig(toml: string, home: string): Config {
       enabled: t.enabled !== false,
       share_of_budget: typeof t.share_of_budget === "number" ? t.share_of_budget : 1.0,
       max_chars: typeof t.max_chars === "number" ? t.max_chars : undefined,
-      path: typeof t.path === "string" ? t.path.replace(/^~(?=\/|$)/, home) : undefined,
+      path: typeof t.path === "string" ? t.path.replace(/^~(?=[/\\]|$)/, home) : undefined,
     };
   }
   const quarantine = (policy.quarantine as Trust[] | undefined) ?? ["external"];
