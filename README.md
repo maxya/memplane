@@ -1,0 +1,75 @@
+# memplane
+
+**One memory. Every agent. In git.**
+
+memplane keeps one memory store (a plain git repo) in sync with the memory files your agents already
+load at startup: **Claude Code, Codex, Hermes and OpenClaw**. Tell one agent something, and the others
+know it next session. Forget it once, and it's gone from all of them.
+
+<!-- TODO: 30-second demo GIF (see TASKS.md, M1) -->
+
+> Status: v0.0.1, pre-release. Works end to end in tests; not yet verified against every agent's real files.
+
+## Why
+
+Every agent keeps its own memory in its own format, with its own limits: Hermes caps MEMORY.md at
+2,200 characters, Claude Code loads the first 200 lines of its memory index, and Codex caps instructions
+at 32 KiB. Nothing carries what you taught one agent over to the next, and nothing removes a fact
+everywhere when you change your mind.
+
+## What it does
+
+- **Projects into native files.** Facts are written into each agent's own files, sized to fit each
+  agent's budget. No agent plugins or MCP calls are needed for the always-on part.
+- **Harvests back.** New entries an agent writes are screened and added to the store, then reach every
+  other agent in the same sync.
+- **Tracks provenance.** Every fact records who wrote it, when, from which file, and at what trust level.
+  Run `memplane why <id>` to see it.
+- **Quarantines.** Anything that looks like prompt injection, or that came from tools or the web, waits
+  in an inbox for your review.
+- **Forgets everywhere.** `memplane forget <id>` removes the fact from every agent and keeps it from
+  coming back.
+- **Uses plain git.** `git log` shows how your memory changed. Sync between machines with your own remote.
+
+## Quick start
+
+```bash
+npx memplane init            # creates ~/.memplane (a private git repo)
+memplane doctor              # shows which agents were found
+memplane add --file preferences "Uses pnpm, never npm"
+memplane sync --dry-run      # preview
+memplane sync
+```
+
+Add the MCP server to any client that supports MCP:
+
+```json
+{ "mcpServers": { "memplane": { "command": "npx", "args": ["memplane", "mcp", "--client", "claude-code"] } } }
+```
+
+## How it differs
+
+| | memplane | MCP memory servers | One-way importers |
+| --- | --- | --- | --- |
+| Works with no agent changes | yes (native files) | needs MCP calls | yes |
+| Agent learnings flow back | yes | n/a | no |
+| Provenance and trust per fact | yes | varies | no |
+| Forget removes it everywhere | yes | from its own store | no |
+| Storage | Markdown + git | DB / vectors | copies |
+
+## Commands
+
+`init`, `add`, `list`, `search`, `why`, `forget`, `sync [--dry-run] [--target ...]`,
+`inbox [approve|reject <cid>]`, `doctor`, `mcp`.
+
+## Docs
+
+- [Plan and roadmap](docs/PLAN.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Agent adapters](docs/ADAPTERS.md)
+- [Format spec](spec/SPEC.md)
+- [Security](SECURITY.md)
+
+## License
+
+Apache-2.0

@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run check)",
+      "Bash(npm run test)",
+      "Bash(npm test)",
+      "Bash(npm run typecheck)",
+      "Bash(npm run lint)",
+      "Bash(npm run format)",
+      "Bash(npm run build)",
+      "Bash(npx vitest run:*)",
+      "Bash(npx biome check:*)",
+      "Bash(git status)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ],
+    "deny": [
+      "Edit(~/.hermes/**)",
+      "Edit(~/.codex/**)",
+      "Edit(~/.openclaw/**)",
+      "Edit(~/.memplane/**)",
+      "Read(~/.ssh/**)"
+    ]
+  }
+}
