@@ -60,6 +60,27 @@ snapshots every source file's bytes before and after sync.
 See BLOCKED.md: real agent files, a Windows CI run, the npm name and publish, vhs for the GIF, a real Claude
 Code plugin install.
 
+## Progress
+
+| # | Task | State |
+| --- | --- | --- |
+| 1 | Hermes format | done (synthetic fixture; real file in BLOCKED.md) |
+| 2 | Hermes config limits | done |
+| 3 | Golden fixtures | done (synthetic) |
+| 4 | Edited-entry pairing | done |
+| 5 | Read-only harvest sources | done |
+| 6 | Secret scan | done |
+| 7 | forget --purge | done (built-in rewrite; filter-repo optional, its test skips when not installed) |
+| 8 | watch | done |
+| 9 | Windows | fixes done and tested on Linux; windows-latest CI run BLOCKED (no push) |
+| 10 | Plugin packaging | done (validated with `claude plugin validate`, loaded with `--plugin-dir`) |
+| 11 | README demo | script + tape done and tested; GIF BLOCKED (no vhs) |
+| 12 | npm release | BLOCKED (publishing is Max's) |
+
+Extra fixes found on the way (each with a test): USER.md harvests were routed to MEMORY.md targets; appending a
+block trimmed user bytes; CRLF files got LF blocks; an orphan begin marker could make us overwrite user text;
+the inbox (committed) would have held secrets in plain text; tests read the developer's real git config.
+
 ## Deferred
 
 (filled in during the phase)
