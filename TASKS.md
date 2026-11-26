@@ -40,7 +40,7 @@ Work top to bottom. Each item lists what "done" means. Tick the box when `npm ru
 - [x] OpenCode adapter *(synthetic fixture from docs; real file: BLOCKED.md)*
 - [x] ChatGPT import from a pasted memory list (`memplane import chatgpt < file`) *(fixture: Portable Memory reference export text; a real ChatGPT export: BLOCKED.md)*
 - [x] Inbox TUI (`memplane inbox -i`)
-- [ ] `memplane export --format mem` (MacPaw Portable Memory) and `import`
+- [x] `memplane export --format mem` (MacPaw Portable Memory) and `import`
 - [ ] Project scopes: map `project:<slug>` to git remotes; project-scoped facts go to project-level files
 
 ## M3: v0.3 Sync (target: Mar 21)
@@ -96,4 +96,6 @@ Record decisions here as you make them (date, decision, why).
 - 2026-11-26: OpenCode: memplane writes `~/.config/opencode/AGENTS.md` only if it already exists (or `create = true`). Per the docs, OpenCode reads `~/.claude/CLAUDE.md` when that file is missing, so creating it would silently hide the user's Claude rules from OpenCode; and OpenCode already sees memplane's block through CLAUDE.md. Adapters' `diagnose` lines can now be notes (`!` prefix) as well as warnings, and get to ask whether another target is enabled.
 - 2026-11-26: ChatGPT import parses the cross-vendor memory-export text (the Portable Memory reference fixture, vendored with its MIT source), not a guessed ChatGPT format: OpenAI documents none. Imported memories are `agent-inferred` and screened, because ChatGPT wrote them; the user running the import does not make them `user-stated`. A lead-in line ending with `:` outside a code block is skipped.
 - 2026-11-26: The inbox TUI is line-based readline (a letter, then Enter), not raw single-key mode: no dependency, works over pipes and in every terminal, and is testable with streams.
+- 2026-11-26: `.mem` follows Portable Memory spec v1.1 (@ f341f07) and claims only L0: memplane does not keep foreign kinds (L1 requires lossless round-trips). Canonical JSON is checked against every official vector, which needed a small BigInt-aware JSON parser (integers beyond 2^53). Import trusts nothing in the bundle: no trust levels, no file paths; tombstones become forget requests. Imported `ep_<memplane id>` episodes keep their id so tombstones propagate between stores; foreign ids are kept in `source.ref` (new optional ledger field).
+- 2026-11-26: Inbox ids now use the ULID's random part; they used its timestamp, so items enqueued in the same millisecond collided.
 - 2026-11-26: `test/fixtures` is excluded from Biome: fixtures must stay byte-exact (Biome 2.6 formats Markdown and added trailing newlines).

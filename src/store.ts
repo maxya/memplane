@@ -132,6 +132,8 @@ export interface AddOptions {
   priority?: Priority;
   tags?: string[];
   source?: LedgerEvent["source"];
+  /** Preferred id (e.g. kept from an import). Used only if no fact or tombstone has it; otherwise a new id. */
+  id?: string;
 }
 
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -148,7 +150,7 @@ export function addFactEx(ctx: Ctx, text: string, o: AddOptions): { id: string; 
   const existing = loadCandidates(ctx).candidates.find((c) => !c.state.forgotten && clean(c.text) === t);
   if (existing) return { id: existing.id, created: false };
 
-  const id = newFactId();
+  const id = o.id && /^m[0-9a-z]{10,26}$/.test(o.id) && !idTaken(ctx, o.id) ? o.id : newFactId();
   const rel = o.file ?? "general.md";
   const abs = join(paths(ctx).facts, rel);
   mkdirSync(dirname(abs), { recursive: true });
@@ -353,6 +355,14 @@ export function commitStore(ctx: Ctx, subject: string, trailers: Record<string, 
   return commit(ctx.store, subject, moved ? { ...trailers, "Memplane-Secrets-Quarantined": String(moved) } : trailers);
 }
 
+/** True if a live fact, a ledger entry or a tombstone already uses `id`. */
+function idTaken(ctx: Ctx, id: string): boolean {
+  if (loadFacts(ctx).some((f) => f.id === id)) return true;
+  if (readLedger(paths(ctx).ledger).some((e) => e.id === id)) return true;
+  const t = paths(ctx).tombstones;
+  return existsSync(t) && readFileSync(t, "utf8").includes(`"id":"${id}"`);
+}
+
 export function tombstoneHashes(ctx: Ctx): Set<string> {
   const p = paths(ctx).tombstones;
   if (!existsSync(p)) return new Set();
@@ -518,13 +528,24 @@ export function propose(
     source?: LedgerEvent["source"];
     role?: "profile" | "memory" | "all";
     tags?: string[];
+    scope?: string;
+    id?: string;
   },
 ): { status: "accepted" | "quarantined"; id?: string; created?: boolean; cid?: string; reasons: string[] } {
   const trust = o.trust ?? "agent-inferred";
   const s = screenFor(ctx, text);
   const file = harvestFile(o.by, o.role);
   if (decide(trust, s, cfg.policy) === "accept") {
-    const { id, created } = addFactEx(ctx, text, { trust, by: o.by, via: o.via, file, source: o.source, tags: o.tags });
+    const { id, created } = addFactEx(ctx, text, {
+      trust,
+      by: o.by,
+      via: o.via,
+      file,
+      source: o.source,
+      tags: o.tags,
+      scope: o.scope,
+      id: o.id,
+    });
     return { status: "accepted", id, created, reasons: [] };
   }
   const reasons = s.reasons.length ? s.reasons : [`trust:${trust}`];

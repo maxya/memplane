@@ -15,7 +15,7 @@ export interface LedgerEvent {
   scope?: string;
   priority?: Priority;
   target?: string; // for demote/project
-  source?: { kind: string; path?: string; sha?: string };
+  source?: { kind: string; path?: string; sha?: string; ref?: string }; // ref: the record's id in the source system
   hash?: string; // sha256 of fact text at the time of the event
 }
 

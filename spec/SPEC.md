@@ -64,7 +64,7 @@ One JSON object per line in `.memplane/ledger.jsonl`:
 | `priority` | `pin`, `high`, `normal`, `low` |
 | `target` | For `demote`: the agent the fact is hidden from |
 | `hash` | First 16 hex chars of SHA-256 of the NFC-normalized, trimmed text |
-| `source` | Where the fact came from (`kind`, optional `path`, `sha`) |
+| `source` | Where the fact came from (`kind`, optional `path`, `sha`, and `ref`: the record's id in the source system, e.g. a `.mem` episode id) |
 
 **Folding.** Sort events by `at`, then apply in order. Events for an id before its `add` are ignored.
 `forget` is terminal. `demote` adds `target` to the fact's demoted set. `confirm` sets trust
@@ -92,7 +92,24 @@ whose hash matches a tombstone, and SHOULD remove such entries from agent files 
 - An agent removing a projected entry means `demote` for that agent, not `forget`.
 - Output MUST NOT exceed the target's budget.
 
-## 7. Compatibility
+## 7. Compatibility: Portable Memory (`.mem`)
 
-Export to and import from the Portable Memory `.mem` format is planned (v0.2). Field names here were
-chosen to map cleanly onto it.
+Implementations SHOULD export and import Portable Memory bundles (spec v1.1,
+https://github.com/MacPaw/portable-memory). The reference CLI claims conformance level **L0** (valid,
+checksum-clean, Canonical JSON export; checked against the official vectors and fixtures).
+
+| memplane | `.mem` |
+| --- | --- |
+| fact | `episode`: `id` = `ep_<fact id>`, `summary` = `details` = text, `categories` = tags, `pinned` = priority `pin`, `contextID` = `ctx_<scope>` for non-global scopes, `sourceType` = `memplane`, `metadata` = `memplane.trust` / `.scope` / `.priority` / `.file` |
+| tombstone | `audit/tombstones.jsonl`: `op: delete`, `targetKind: episode`, `targetID: ep_<fact id>`, opaque `actor` |
+
+Import rules (normative for implementations of this spec):
+
+- Verify every file listed in the manifest (path inside the bundle, no symlinks, size bound, SHA-256, byte
+  count, `CHECKSUMS`, `bundleDigest`) before applying anything.
+- Apply tombstones first. A tombstoned episode MUST NOT be imported. A tombstone matching a local fact (by
+  `ep_<id>` or by `source.ref`) MUST become a forget request the user confirms, never a silent delete.
+- Imported facts MUST NOT take trust from the bundle: they are `agent-inferred` (or `external` when
+  `sourceType` names a web page, document, file, email or tool) and are screened. Bundle metadata MUST NOT
+  choose a file path. A `memplane.scope` value is kept if it is a valid scope.
+- A `ep_<memplane id>` episode keeps its id when it is free locally, so later tombstones reach it.

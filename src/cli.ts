@@ -8,6 +8,7 @@ import { doctor } from "./doctor.js";
 import { importChatGPT } from "./import.js";
 import { openIndex } from "./index/build.js";
 import { serve } from "./mcp/server.js";
+import { exportMem, importMem } from "./mem.js";
 import { defaultCtx, paths } from "./paths.js";
 import { addFact, forget, init, isInitialized, listInbox, loadCandidates, resolveInbox, why } from "./store.js";
 import { purgeFact } from "./sync/purge.js";
@@ -171,14 +172,37 @@ program
   });
 
 program
+  .command("export")
+  .description("export the store as a Portable Memory .mem bundle (a directory; secrets are never exported)")
+  .argument("<dir>", "new or empty directory to write")
+  .option("--format <format>", "mem", "mem")
+  .action((dir: string, o: { format: string }) => {
+    if (o.format !== "mem") return fail(`Unknown export format "${o.format}". Supported: mem.`);
+    const r = exportMem(ctx, dir);
+    console.log(`Wrote ${r.episodes} memories and ${r.tombstones} tombstones to ${r.dir}.`);
+  });
+
+program
   .command("import")
-  .description("import memories from another tool: chatgpt (the memory-export text ChatGPT gives you)")
-  .argument("<format>", "chatgpt")
-  .argument("[file]", "file to read; stdin if omitted")
-  .option("-n, --dry-run", "show how many memories were found; write nothing")
+  .description(
+    "import memories: chatgpt (the memory-export text ChatGPT gives you) or mem (a Portable Memory .mem bundle)",
+  )
+  .argument("<format>", "chatgpt | mem")
+  .argument("[file]", "chatgpt: file to read (stdin if omitted); mem: the bundle directory")
+  .option("-n, --dry-run", "chatgpt: show how many memories were found; write nothing")
   .action((format: string, file: string | undefined, o: { dryRun?: boolean }) => {
     if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
-    if (format !== "chatgpt") return fail(`Unknown import format "${format}". Supported: chatgpt.`);
+    if (format === "mem") {
+      if (!file) return fail("Give the .mem bundle directory: memplane import mem <dir>");
+      const r = importMem(ctx, loadConfig(paths(ctx).config, ctx.home), file);
+      console.log(
+        `Verified ${file}. ${r.episodes} memories: ${r.accepted} added (or already known), ${r.quarantined} sent to the inbox; ${r.forgetRequests} forget request(s) for you to confirm in the inbox.`,
+      );
+      if (r.skippedKinds.length)
+        console.log(`Not imported (memplane keeps only episodes): ${r.skippedKinds.join(", ")}.`);
+      return;
+    }
+    if (format !== "chatgpt") return fail(`Unknown import format "${format}". Supported: chatgpt, mem.`);
     const text = readFileSync(file ?? 0, "utf8");
     const r = importChatGPT(ctx, loadConfig(paths(ctx).config, ctx.home), text, { dryRun: o.dryRun, source: file });
     console.log(

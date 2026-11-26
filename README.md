@@ -67,7 +67,7 @@ Add the MCP server to any client that supports MCP:
 ## Commands
 
 `init`, `add`, `list`, `search`, `why`, `forget [--purge --yes]`, `sync [--dry-run] [--target ...]`, `watch`,
-`inbox [-i | approve|reject <cid>]`, `import chatgpt [file]`, `doctor`, `mcp`.
+`inbox [-i | approve|reject <cid>]`, `import chatgpt [file]`, `export <dir>` / `import mem <dir>` (Portable Memory `.mem`), `doctor`, `mcp`.
 
 ## Docs
 
