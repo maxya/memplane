@@ -39,7 +39,7 @@ Work top to bottom. Each item lists what "done" means. Tick the box when `npm ru
 - [x] Gemini CLI adapter (`GEMINI.md`) *(synthetic fixture from docs; real file: BLOCKED.md)*
 - [x] OpenCode adapter *(synthetic fixture from docs; real file: BLOCKED.md)*
 - [x] ChatGPT import from a pasted memory list (`memplane import chatgpt < file`) *(fixture: Portable Memory reference export text; a real ChatGPT export: BLOCKED.md)*
-- [ ] Inbox TUI (`memplane inbox -i`)
+- [x] Inbox TUI (`memplane inbox -i`)
 - [ ] `memplane export --format mem` (MacPaw Portable Memory) and `import`
 - [ ] Project scopes: map `project:<slug>` to git remotes; project-scoped facts go to project-level files
 
@@ -95,4 +95,5 @@ Record decisions here as you make them (date, decision, why).
 - 2026-11-26: Gemini CLI: block in the global context file. `context.fileName` from `~/.gemini/settings.json` is honored only if it is a plain file name (no separators, no `..`), so a settings file cannot point memplane's writes outside `~/.gemini`.
 - 2026-11-26: OpenCode: memplane writes `~/.config/opencode/AGENTS.md` only if it already exists (or `create = true`). Per the docs, OpenCode reads `~/.claude/CLAUDE.md` when that file is missing, so creating it would silently hide the user's Claude rules from OpenCode; and OpenCode already sees memplane's block through CLAUDE.md. Adapters' `diagnose` lines can now be notes (`!` prefix) as well as warnings, and get to ask whether another target is enabled.
 - 2026-11-26: ChatGPT import parses the cross-vendor memory-export text (the Portable Memory reference fixture, vendored with its MIT source), not a guessed ChatGPT format: OpenAI documents none. Imported memories are `agent-inferred` and screened, because ChatGPT wrote them; the user running the import does not make them `user-stated`. A lead-in line ending with `:` outside a code block is skipped.
+- 2026-11-26: The inbox TUI is line-based readline (a letter, then Enter), not raw single-key mode: no dependency, works over pipes and in every terminal, and is testable with streams.
 - 2026-11-26: `test/fixtures` is excluded from Biome: fixtures must stay byte-exact (Biome 2.6 formats Markdown and added trailing newlines).

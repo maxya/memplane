@@ -70,5 +70,9 @@ export function parseTransferText(text: string): TransferEntry[] {
     last = entry;
   });
   // Collapse exact duplicates after continuations are joined (first occurrence wins).
-  return out.filter((e) => (seen.has(e.text) ? false : (seen.add(e.text), true)));
+  return out.filter((e) => {
+    if (seen.has(e.text)) return false;
+    seen.add(e.text);
+    return true;
+  });
 }

@@ -13,6 +13,7 @@ import { addFact, forget, init, isInitialized, listInbox, loadCandidates, resolv
 import { purgeFact } from "./sync/purge.js";
 import { runSync } from "./sync/run.js";
 import { startWatch } from "./sync/watch.js";
+import { runInboxTui } from "./tui.js";
 import { VERSION } from "./version.js";
 
 const ctx = defaultCtx();
@@ -192,7 +193,12 @@ const inbox = program.command("inbox").description("review quarantined facts and
 inbox
   .command("list", { isDefault: true })
   .description("show pending items")
-  .action(() => {
+  .option("-i, --interactive", "review items one by one: approve, reject or skip")
+  .action(async (o: { interactive?: boolean }) => {
+    if (o.interactive) {
+      const r = await runInboxTui(ctx);
+      return console.log(`\n${r.approved} approved, ${r.rejected} rejected, ${r.skipped} skipped.`);
+    }
     const items = listInbox(ctx);
     if (!items.length) return console.log("Inbox is empty.");
     for (const i of items)

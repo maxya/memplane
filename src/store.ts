@@ -317,7 +317,7 @@ export function quarantineSecrets(ctx: Ctx): number {
     const by = fold(readLedger(paths(ctx).ledger)).get(hit.id)?.events[0]?.by ?? "user";
     const items = listInbox(ctx);
     const item: InboxItem = {
-      cid: `c${newFactId().slice(1, 11)}`,
+      cid: newCid(items),
       kind: "fact",
       text: redact(hit.text),
       by,
@@ -429,11 +429,23 @@ function saveInbox(ctx: Ctx, items: InboxItem[]) {
   writeFileSync(paths(ctx).inbox, items.map((i) => `${JSON.stringify(i)}\n`).join(""), { mode: 0o600 });
 }
 
+/**
+ * A short inbox id, unique among `items`: "c" + 10 chars of a ULID's random part. (The ULID's first 10 chars are its
+ * millisecond timestamp, so items enqueued in the same millisecond used to share an id.)
+ */
+function newCid(items: InboxItem[]): string {
+  const taken = new Set(items.map((i) => i.cid));
+  for (;;) {
+    const cid = `c${newFactId().slice(-10)}`;
+    if (!taken.has(cid)) return cid;
+  }
+}
+
 export function enqueue(ctx: Ctx, item: Omit<InboxItem, "cid" | "at">): InboxItem {
   const items = listInbox(ctx);
   const dup = items.find((i) => i.kind === item.kind && i.text === item.text && i.id === item.id);
   if (dup) return dup;
-  const full: InboxItem = { ...item, cid: `c${newFactId().slice(1, 11)}`, at: now() };
+  const full: InboxItem = { ...item, cid: newCid(items), at: now() };
   if (full.text && !full.secret && looksSecret(ctx, full.text)) {
     // Never keep a secret in the (committed) inbox, not even until the next commit.
     park(ctx, full.cid, full.text);
