@@ -11,6 +11,8 @@ export interface WatchOptions {
   /** Also sync on this interval, changes or not. Default 10 minutes. */
   intervalMs?: number;
   log?: (line: string) => void;
+  /** The sync to run (tests inject one). Default: runSync. */
+  sync?: (ctx: Ctx) => SyncReport;
 }
 
 export interface Watcher {
@@ -41,6 +43,7 @@ export function startWatch(ctx: Ctx, opts: WatchOptions = {}): Watcher {
   const debounceMs = opts.debounceMs ?? 2000;
   const intervalMs = opts.intervalMs ?? 10 * 60 * 1000;
   const log = opts.log ?? ((l: string) => console.log(l));
+  const sync = opts.sync ?? runSync;
   const p = paths(ctx);
 
   // What to watch: the directories of every target and source file, plus facts/.
@@ -61,10 +64,24 @@ export function startWatch(ctx: Ctx, opts: WatchOptions = {}): Watcher {
         )
       : [];
 
-  const mtimes = new Map<string, number>();
-  const snapshot = () => {
-    mtimes.clear();
-    for (const f of [...watchedFiles(), ...factFiles(p.facts)]) if (existsSync(f)) mtimes.set(f, statSync(f).mtimeMs);
+  const current = () => {
+    const m = new Map<string, number>();
+    for (const f of [...watchedFiles(), ...factFiles(p.facts)]) if (existsSync(f)) m.set(f, statSync(f).mtimeMs);
+    return m;
+  };
+  let mtimes = new Map<string, number>();
+  /**
+   * After a sync, accept new mtimes only for files this sync wrote: target files it reports as changed, and the
+   * store's own fact files. Any other file that changed while the sync ran (the user or an agent) keeps its old
+   * mtime here, so its change event still triggers the next sync.
+   */
+  const snapshot = (before: Map<string, number>, wrote: Set<string>) => {
+    const next = new Map<string, number>();
+    for (const [f, m] of current()) {
+      const ours = wrote.has(f) || f.startsWith(p.facts);
+      next.set(f, ours || before.get(f) === m ? m : (before.get(f) ?? -1));
+    }
+    mtimes = next;
   };
   const isOurs = (file: string) => existsSync(file) && mtimes.get(file) === statSync(file).mtimeMs;
 
@@ -76,15 +93,19 @@ export function startWatch(ctx: Ctx, opts: WatchOptions = {}): Watcher {
     if (running) return schedule();
     running = true;
     const at = new Date().toISOString();
+    const before = current();
+    const wrote = new Set<string>();
     try {
-      log(`${at} sync: ${summary(runSync(ctx))}`);
+      const r = sync(ctx);
+      for (const t of r.reports) if (t.changed && !t.source) wrote.add(t.file);
+      log(`${at} sync: ${summary(r)}`);
     } catch (e) {
       const msg = (e as Error).message;
       log(
         `${at} sync: ${/Another memplane sync is running/.test(msg) ? "skipped: another memplane sync is running" : `error: ${msg}`}`,
       );
     } finally {
-      snapshot();
+      snapshot(before, wrote);
       running = false;
     }
   };

@@ -18,8 +18,8 @@ real install before v0.1 (see TASKS.md).
 
 `Adapter.sources()` lists files memplane reads but never writes (invariant 10). Each sync harvests new bullet
 lines from them once (per-source `seen` hashes in `.memplane/state/<agent>.json` under `source:<path>`),
-screens them like any harvest, and records a `demote` for the source agent on a newly created fact so the
-agent does not get a second copy of what it already knows. Tombstoned hashes are never harvested.
+screens them like any harvest, and records a `demote` for the source agent on the matching fact (new or
+already stored) so the agent does not get a second copy of what it already knows. Tombstoned hashes are never harvested.
 `memplane doctor` lists every source it reads.
 
 ## Managed block

@@ -87,7 +87,17 @@ the inbox (committed) would have held secrets in plain text; tests read the deve
 
 ## Review responses
 
-(filled in during the phase)
+### Round 1 (`.review/phase-1-round-1.md`): BLOCKING, 2 MAJOR + 5 MINOR. All accepted and fixed.
+
+| Finding | Response |
+| --- | --- |
+| MAJOR TASKS.md task 12 claimed "bumped and tagged" | Correct, the line was written ahead of the close. Reworded; the bump and tag happen at close. |
+| MAJOR purge without the lock; `reset --hard` | Fixed: purge runs under the shared lock (`src/sync/lock.ts`) and uses `read-tree -m -u` (refuses on local changes). Test: purge refuses while the lock is held. |
+| MINOR symlinked targets replaced, mode tightened | Fixed: write through `realpath`, keep the mode. Test with a 0644 symlinked CLAUDE.md. |
+| MINOR no demote when the source entry matched an existing fact | Fixed: demote on any accepted source entry. Test with a user-stated fact Codex also has. |
+| MINOR secret false positives could never be approved | Fixed: `inbox approve --not-a-secret` + hash allow list. Tests, incl. a variant with the same token still caught (mutation-checked). |
+| MINOR watch snapshot race | Fixed: only files the sync wrote are recorded as ours. Test injects a mid-sync user edit (mutation-checked). |
+| MINOR tasks 1 and 3 ticked with synthetic fixtures | Kept ticked (the engineering is done and the scope rule says to build synthetic fixtures), with an explicit SYNTHETIC note on each line, like tasks 9 and 11. |
 
 ## Summary
 

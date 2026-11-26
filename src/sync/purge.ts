@@ -3,9 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseFacts } from "../core/fact.js";
-import type { Ctx } from "../paths.js";
+import { type Ctx, paths } from "../paths.js";
 import { commitStore, forget, loadFacts } from "../store.js";
 import { git } from "./git.js";
+import { withLock } from "./lock.js";
 
 /**
  * `memplane forget --purge`: forget a fact, then rewrite the store's git history so its text is gone from every
@@ -92,6 +93,7 @@ function scrubBlob(content: Buffer, id: string, text: string): Buffer | null {
 }
 
 function builtinRewrite(repo: string, id: string, text: string): number {
+  const oldHead = git(repo, ["rev-parse", "HEAD"]);
   const treeCache = new Map<string, string>();
   const rewriteTree = (tree: string): string => {
     const cached = treeCache.get(tree);
@@ -163,7 +165,10 @@ function builtinRewrite(repo: string, id: string, text: string): number {
     const next = map.get(sha);
     if (next && next !== sha) git(repo, ["update-ref", ref, next, sha]);
   }
-  git(repo, ["reset", "-q", "--hard", "HEAD"]); // the tree was clean (checked); bring files in line with HEAD
+  // Bring the working tree in line with the new HEAD. A two-tree read-tree only touches files that differ and
+  // refuses (instead of overwriting) if any of them has a local change: never `reset --hard`.
+  const newHead = git(repo, ["rev-parse", "HEAD"]);
+  if (newHead !== oldHead) git(repo, ["read-tree", "-m", "-u", oldHead, newHead]);
   return rewritten;
 }
 
@@ -179,6 +184,11 @@ function filterRepoRewrite(repo: string, text: string): void {
 }
 
 export function purgeFact(ctx: Ctx, id: string, opts: PurgeOptions): PurgeResult {
+  // Same lock as sync and watch: no sync may write to the store while its history is rewritten.
+  return withLock(paths(ctx).lock, () => purgeLocked(ctx, id, opts));
+}
+
+function purgeLocked(ctx: Ctx, id: string, opts: PurgeOptions): PurgeResult {
   const text = factText(ctx, id);
   if (text === null) throw new Error(`No fact ${id} in the store or its history.`);
   if (!opts.yes)

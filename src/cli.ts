@@ -178,7 +178,10 @@ inbox
 inbox
   .command("approve")
   .argument("<cid>")
-  .action((cid: string) => console.log(resolveInbox(ctx, cid, true) ? "Approved." : `No inbox item ${cid}`));
+  .option("--not-a-secret", "approve an item the secret scan flagged, after you checked it holds no secret")
+  .action((cid: string, o: { notASecret?: boolean }) =>
+    console.log(resolveInbox(ctx, cid, true, { notASecret: o.notASecret }) ? "Approved." : `No inbox item ${cid}`),
+  );
 inbox
   .command("reject")
   .argument("<cid>")

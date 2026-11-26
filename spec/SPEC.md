@@ -20,6 +20,7 @@ This document is the part other tools can adopt. The CLI is one implementation o
     ├── tombstones.jsonl       # forgotten ids + content hashes, append-only, merge=union
     ├── state/<target>.json    # per-machine projection state (git-ignored)
     ├── quarantine/            # parked secrets, never committed (git-ignored, 0600)
+    ├── secret-allow.jsonl     # hashes of texts the user cleared as not secret (committed; hashes only)
     └── index.sqlite           # derived full-text index (git-ignored)
 ```
 

@@ -213,7 +213,7 @@ export function proposeUpdate(
   o: { by: string; via: string; source?: LedgerEvent["source"] },
 ): { status: "accepted" | "quarantined" | "missing"; cid?: string; reasons: string[] } {
   const trust: Trust = "agent-inferred";
-  const s = screen(text);
+  const s = screenFor(ctx, text);
   if (decide(trust, s, cfg.policy) === "accept")
     return updateFact(ctx, id, text, { ...o, trust })
       ? { status: "accepted", reasons: [] }
@@ -254,6 +254,44 @@ function ensureQuarantineIgnored(ctx: Ctx) {
   ensureLine(join(ctx.store, ".gitignore"), QUARANTINE_IGNORE);
 }
 
+const allowPath = (ctx: Ctx) => join(paths(ctx).meta, "secret-allow.jsonl");
+
+/** Hashes of texts the user confirmed are not secrets (`inbox approve --not-a-secret`). Committed: hashes only. */
+export function secretAllowList(ctx: Ctx): Set<string> {
+  const p = allowPath(ctx);
+  if (!existsSync(p)) return new Set();
+  return new Set(
+    readFileSync(p, "utf8")
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((l) => (JSON.parse(l) as { hash: string }).hash),
+  );
+}
+
+/** True if `text` holds a key-shaped string the user has not cleared. */
+export function looksSecret(ctx: Ctx, text: string, allow = secretAllowList(ctx)): boolean {
+  return findSecrets(text).length > 0 && !allow.has(sha(text));
+}
+
+function parkedText(ctx: Ctx, cid: string): string | null {
+  const p = parkedPath(ctx);
+  if (!existsSync(p)) return null;
+  for (const l of readFileSync(p, "utf8").split(/\r?\n/)) {
+    if (!l) continue;
+    const e = JSON.parse(l) as { cid: string; text: string };
+    if (e.cid === cid) return e.text;
+  }
+  return null;
+}
+
+/** Policy screening, minus `secret:` findings for texts the user cleared with `--not-a-secret`. */
+function screenFor(ctx: Ctx, text: string) {
+  const s = screen(text);
+  if (!secretAllowList(ctx).has(sha(text))) return s;
+  const reasons = s.reasons.filter((r) => !r.startsWith("secret:"));
+  return { ok: reasons.length === 0, reasons };
+}
+
 const secretReasons = (text: string) => [...new Set(findSecrets(text).map((h) => `secret:${h.kind}`))];
 
 /**
@@ -265,7 +303,8 @@ export function quarantineSecrets(ctx: Ctx): number {
   ensureQuarantineIgnored(ctx);
   let moved = 0;
   for (;;) {
-    const hit = loadFacts(ctx).find((f) => findSecrets(f.text).length > 0);
+    const allow = secretAllowList(ctx);
+    const hit = loadFacts(ctx).find((f) => looksSecret(ctx, f.text, allow));
     if (!hit) break;
     const abs = join(paths(ctx).facts, hit.file);
     const lines = readFileSync(abs, "utf8").split("\n");
@@ -291,7 +330,7 @@ export function quarantineSecrets(ctx: Ctx): number {
   const items = listInbox(ctx);
   let dirty = false;
   for (const i of items) {
-    if (i.secret || !i.text || findSecrets(i.text).length === 0) continue;
+    if (i.secret || !i.text || !looksSecret(ctx, i.text)) continue;
     park(ctx, i.cid, i.text);
     i.reasons = [...new Set([...i.reasons, ...secretReasons(i.text)])];
     i.text = redact(i.text);
@@ -391,7 +430,7 @@ export function enqueue(ctx: Ctx, item: Omit<InboxItem, "cid" | "at">): InboxIte
   const dup = items.find((i) => i.kind === item.kind && i.text === item.text && i.id === item.id);
   if (dup) return dup;
   const full: InboxItem = { ...item, cid: `c${newFactId().slice(1, 11)}`, at: now() };
-  if (full.text && !full.secret && findSecrets(full.text).length) {
+  if (full.text && !full.secret && looksSecret(ctx, full.text)) {
     // Never keep a secret in the (committed) inbox, not even until the next commit.
     park(ctx, full.cid, full.text);
     full.reasons = [...new Set([...full.reasons, ...secretReasons(full.text)])];
@@ -407,15 +446,31 @@ export function enqueue(ctx: Ctx, item: Omit<InboxItem, "cid" | "at">): InboxIte
   return full;
 }
 
-export function resolveInbox(ctx: Ctx, cid: string, approve: boolean): InboxItem | null {
+export function resolveInbox(
+  ctx: Ctx,
+  cid: string,
+  approve: boolean,
+  opts: { notASecret?: boolean } = {},
+): InboxItem | null {
   const items = listInbox(ctx);
-  const item = items.find((i) => i.cid === cid);
-  if (!item) return null;
-  if (approve && item.secret)
-    throw new Error(
-      `Inbox item ${cid} contains a secret (${item.reasons.join(", ")}). memplane never stores secrets, because they ` +
-        `would spread to every agent and into git. Keep it in a password manager and run \`memplane inbox reject ${cid}\`.`,
-    );
+  const found = items.find((i) => i.cid === cid);
+  if (!found) return null;
+  let item = found;
+  if (approve && item.secret) {
+    const original = opts.notASecret ? parkedText(ctx, cid) : null;
+    if (original === null)
+      throw new Error(
+        `Inbox item ${cid} looks like it contains a secret (${item.reasons.join(", ")}). memplane never stores ` +
+          "secrets, because they would spread to every agent and into git. Keep it in a password manager and run " +
+          `'memplane inbox reject ${cid}'. If it is not a secret, run 'memplane inbox approve ${cid} --not-a-secret'.`,
+      );
+    // The user says it is not a secret: allow this exact text (by hash) and approve the original.
+    writeFileSync(allowPath(ctx), `${JSON.stringify({ hash: sha(original), at: now() })}\n`, {
+      flag: "a",
+      mode: 0o600,
+    });
+    item = { ...item, text: original };
+  }
   if (item.secret) unpark(ctx, cid);
   if (approve && item.kind === "fact" && item.text)
     addFact(ctx, item.text, {
@@ -443,7 +498,7 @@ export function propose(
   o: { by: string; via: string; trust?: Trust; source?: LedgerEvent["source"]; role?: "profile" | "memory" | "all" },
 ): { status: "accepted" | "quarantined"; id?: string; created?: boolean; cid?: string; reasons: string[] } {
   const trust = o.trust ?? "agent-inferred";
-  const s = screen(text);
+  const s = screenFor(ctx, text);
   const file = harvestFile(o.by, o.role);
   if (decide(trust, s, cfg.policy) === "accept") {
     const { id, created } = addFactEx(ctx, text, { trust, by: o.by, via: o.via, file, source: o.source });

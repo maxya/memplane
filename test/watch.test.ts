@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { paths } from "../src/paths.js";
 import { addFact, init } from "../src/store.js";
+import { runSync } from "../src/sync/run.js";
 import { startWatch } from "../src/sync/watch.js";
 import { fakeHome, files } from "./helpers.js";
 
@@ -65,6 +66,34 @@ describe("memplane watch", () => {
       await until(() => log.length >= 1, 3000);
       expect(log[0]).toMatch(/skipped: another memplane sync is running/);
       expect(read(join(ctx.store, ".memplane", "sync.lock"))).toBe("12345"); // not stolen
+    } finally {
+      w.stop();
+    }
+  });
+});
+
+describe("memplane watch: edits during a sync", () => {
+  it("does not mistake a user edit made while a sync runs for its own write", async () => {
+    const ctx = fakeHome({ agents: ["hermes", "claude-code"] });
+    const f = files(ctx);
+    init(ctx);
+    const log: string[] = [];
+    let first = true;
+    const w = startWatch(ctx, {
+      debounceMs: 100,
+      intervalMs: 60_000,
+      log: (s) => log.push(s),
+      sync: (c) => {
+        if (first) {
+          first = false;
+          writeFileSync(f.hermesMemory, "Edited by the user mid-sync"); // lands while the sync is running
+          return { reports: [], skippedTargets: [], commit: null };
+        }
+        return runSync(c);
+      },
+    });
+    try {
+      await until(() => read(f.claude).includes("- Edited by the user mid-sync"), 3000);
     } finally {
       w.stop();
     }

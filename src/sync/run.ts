@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ADAPTERS } from "../adapters/agents.js";
 import type { SourceFile } from "../adapters/sources.js";
@@ -7,20 +7,22 @@ import { type Config, loadConfig, targetConfig } from "../config.js";
 import type { Candidate } from "../core/compile.js";
 import { appendEvent } from "../core/ledger.js";
 import { isProfileFile } from "../core/roles.js";
-import { findSecrets } from "../core/secrets.js";
 import { type Ctx, paths } from "../paths.js";
 import {
   commitStore,
   isInitialized,
   loadCandidates,
+  looksSecret,
   propose,
   proposeUpdate,
   quarantineSecrets,
   registerEdits,
+  secretAllowList,
   tombstoneHashes,
 } from "../store.js";
 import { emptyFileState, type FileState, syncFile } from "./engine.js";
 import { ConflictError, sha } from "./fsutil.js";
+import { withLock } from "./lock.js";
 
 export interface TargetReport {
   target: string;
@@ -45,22 +47,6 @@ export interface SyncReport {
 
 const forRole = (role: Role) => (c: Candidate) =>
   role === "all" || (role === "profile") === isProfileFile(c.file ?? "");
-
-const STALE_LOCK_MS = 10 * 60 * 1000;
-
-function withLock<T>(lock: string, fn: () => T): T {
-  if (existsSync(lock) && Date.now() - statSync(lock).mtimeMs > STALE_LOCK_MS) rmSync(lock);
-  try {
-    writeFileSync(lock, String(process.pid), { flag: "wx" });
-  } catch {
-    throw new Error(`Another memplane sync is running (lock: ${lock}).`);
-  }
-  try {
-    return fn();
-  } finally {
-    rmSync(lock, { force: true });
-  }
-}
 
 const readState = (path: string): Record<string, FileState> =>
   existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Record<string, FileState>) : {};
@@ -87,7 +73,8 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
     for (let pass = 1; pass <= 2; pass++) {
       const tomb = tombstoneHashes(ctx);
       // Also filter here, so a dry run never shows a secret as projectable.
-      const candidates = loadCandidates(ctx).candidates.filter((c) => findSecrets(c.text).length === 0);
+      const allow = secretAllowList(ctx);
+      const candidates = loadCandidates(ctx).candidates.filter((c) => !looksSecret(ctx, c.text, allow));
       let acceptedThisPass = 0;
 
       for (const adapter of ADAPTERS) {
@@ -260,8 +247,8 @@ function harvestSource(
       continue;
     }
     out.accepted++;
-    // The agent already has this fact natively: don't project a second copy into its own files.
-    if (res.created && res.id)
+    // The agent already has this fact natively (new or not): never project a second copy into its own files.
+    if (res.id)
       appendEvent(paths(ctx).ledger, {
         v: 0,
         id: res.id,

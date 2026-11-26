@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseAutoMemory, parseBullets } from "../src/adapters/sources.js";
 import { doctor } from "../src/doctor.js";
-import { forget, init, loadCandidates } from "../src/store.js";
+import { addFact, forget, init, loadCandidates } from "../src/store.js";
 import { runSync } from "../src/sync/run.js";
 import { fakeHome, files } from "./helpers.js";
 
@@ -106,6 +106,17 @@ describe("read-only harvest sources", () => {
     expect(readFileSync(f.codex, "utf8")).not.toContain("Uses Neovim");
     expect(readFileSync(f.claude, "utf8")).not.toContain("Runs integration tests");
     expect(readFileSync(f.openclawMemory, "utf8").match(/Proxmox/g)).toHaveLength(1);
+  });
+
+  it("does not project a fact back into an agent that already has it natively, even if the user stated it first", () => {
+    const ctx = setup();
+    addFact(ctx, "Uses Neovim with LazyVim", { trust: "user-stated", by: "user", via: "cli" });
+    runSync(ctx);
+    expect(readFileSync(files(ctx).codex, "utf8")).not.toContain("Uses Neovim");
+    expect(readFileSync(files(ctx).claude, "utf8")).toContain("- Uses Neovim with LazyVim");
+    const c = loadCandidates(ctx).candidates.find((x) => x.text === "Uses Neovim with LazyVim");
+    expect(c?.state.trust).toBe("user-stated");
+    expect(c?.state.demotedFor.has("codex")).toBe(true);
   });
 
   it("does not re-harvest seen entries or forgotten ones", () => {

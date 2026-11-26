@@ -109,3 +109,43 @@ describe("inbox never holds a plaintext secret", () => {
     expect(listInbox(ctx)[0].secret).toBe(true);
   });
 });
+
+describe("false positives", () => {
+  it("approve --not-a-secret restores the text, allows its hash, and the scanner leaves it alone", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    const text = `Build cache key prefix is ${B64}`;
+    addFact(ctx, text, { trust: "user-stated", by: "user", via: "cli", file: "environment.md" });
+    runSync(ctx);
+    const [item] = listInbox(ctx);
+    expect(item.secret).toBe(true);
+    resolveInbox(ctx, item.cid, true, { notASecret: true });
+    expect(listInbox(ctx)).toHaveLength(0);
+    expect(loadCandidates(ctx).candidates.map((c) => c.text)).toEqual([text]);
+    runSync(ctx);
+    expect(listInbox(ctx)).toHaveLength(0);
+    expect(readFileSync(files(ctx).claude, "utf8")).toContain(text);
+    const allow = readFileSync(join(ctx.store, ".memplane", "secret-allow.jsonl"), "utf8");
+    expect(allow).not.toContain(B64); // hashes only
+    expect(gitAll(ctx.store)).toContain(text); // the user said it is not a secret: it is committed like any fact
+  });
+});
+
+describe("cleared texts", () => {
+  it("are accepted when an agent has the same text; a different text with the same token is still caught", () => {
+    const ctx = fakeHome({ agents: ["claude-code", "openclaw"] });
+    init(ctx);
+    const text = `Build cache key prefix is ${B64}`;
+    addFact(ctx, text, { trust: "user-stated", by: "user", via: "cli", file: "environment.md" });
+    runSync(ctx);
+    resolveInbox(ctx, listInbox(ctx)[0].cid, true, { notASecret: true });
+    // The user's own OpenClaw MEMORY.md (outside our block) holds the exact cleared text and a variant.
+    writeFileSync(files(ctx).openclawMemory, `# MEMORY.md\n\n- ${text}\n- Old ${text}\n`);
+    runSync(ctx);
+    const inbox = listInbox(ctx);
+    expect(inbox).toHaveLength(1);
+    expect(inbox[0].secret).toBe(true);
+    expect(inbox[0].text).toContain("Old Build cache key prefix");
+    expect(loadCandidates(ctx).candidates.map((c) => c.text)).toEqual([text]);
+  });
+});

@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { paths } from "../src/paths.js";
 import { addFact, forget, init, loadCandidates } from "../src/store.js";
 import { hasFilterRepo, purgeFact } from "../src/sync/purge.js";
 import { runSync } from "../src/sync/run.js";
@@ -71,6 +72,14 @@ describe("forget --purge", () => {
     runSync(ctx);
     purgeFact(ctx, id, { yes: true, useFilterRepo: false });
     expect(history(ctx.store)).not.toContain("birthday plan");
+  });
+
+  it("takes the sync lock, so it never runs while a sync or watch is writing", () => {
+    const { ctx, id, secret } = store();
+    writeFileSync(paths(ctx).lock, "4242");
+    expect(() => purgeFact(ctx, id, { yes: true, useFilterRepo: false })).toThrow(/Another memplane sync/);
+    expect(history(ctx.store)).toContain(secret);
+    expect(readFileSync(paths(ctx).lock, "utf8")).toBe("4242");
   });
 
   it("fails cleanly for an id that never existed", () => {

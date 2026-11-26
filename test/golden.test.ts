@@ -1,4 +1,15 @@
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { addFact, init } from "../src/store.js";
@@ -111,5 +122,24 @@ describe("golden: content outside the managed block is byte-identical", () => {
     runSync(ctx);
     expect(read(f.claude).startsWith(broken)).toBe(true);
     expect(read(f.claude)).toContain("User text after");
+  });
+});
+
+describe("agent files managed by a dotfile manager", () => {
+  it.skipIf(process.platform === "win32")("writes through a symlink and keeps the file's mode", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    const f = files(ctx);
+    const real = join(ctx.home, "dotfiles", "CLAUDE.md");
+    mkdirSync(join(ctx.home, "dotfiles"));
+    writeFileSync(real, "# Rules\n", { mode: 0o644 });
+    chmodSync(real, 0o644);
+    rmSync(f.claude);
+    symlinkSync(real, f.claude);
+    init(ctx);
+    addFact(ctx, "Uses pnpm", { trust: "user-stated", by: "user", via: "cli" });
+    runSync(ctx);
+    expect(lstatSync(f.claude).isSymbolicLink()).toBe(true);
+    expect(readFileSync(real, "utf8")).toContain("- Uses pnpm");
+    expect(statSync(real).mode & 0o777).toBe(0o644);
   });
 });
