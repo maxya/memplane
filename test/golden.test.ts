@@ -49,7 +49,7 @@ describe("golden: content outside the managed block is byte-identical", () => {
       const o = original(agent, name);
       const r = read(path);
       expect(r.startsWith(o)).toBe(true);
-      expect(r.slice(o.length)).toMatch(/^(\r?\n){1,2}<!-- memplane:begin \(managed[^]*<!-- memplane:end -->\r?\n$/);
+      expect(r.slice(o.length)).toMatch(/^(\r?\n){1,2}<!-- memplane:begin \(managed[\s\S]*<!-- memplane:end -->\r?\n$/);
     }
   });
 
@@ -102,7 +102,8 @@ describe("golden: content outside the managed block is byte-identical", () => {
   it("does not touch a block whose end marker the user deleted", () => {
     const ctx = fakeHome({ agents: ["claude-code"] });
     const f = files(ctx);
-    const broken = "# Rules\n<!-- memplane:begin (managed; edit in ~/.memplane, not here) -->\n- a\n\nUser text after\n";
+    const broken =
+      "# Rules\n<!-- memplane:begin (managed; edit in ~/.memplane, not here) -->\n- a\n\nUser text after\n";
     writeFileSync(f.claude, broken);
     init(ctx);
     addFact(ctx, "Uses pnpm", { trust: "user-stated", by: "user", via: "cli" });
