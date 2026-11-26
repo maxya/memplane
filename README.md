@@ -9,7 +9,8 @@ know it next session. Forget it once, and it's gone from all of them.
 <!-- Demo GIF goes here once rendered: `npm run build && vhs demo/demo.tape` (writes demo/demo.gif). -->
 Try the 30-second demo in a throwaway HOME: `npm run build && demo/demo.sh`.
 
-> Status: v0.0.1, pre-release. Works end to end in tests; not yet verified against every agent's real files.
+> Status: v0.1.0, not yet published. Works end to end in tests; agent file formats come from each agent's docs
+> (Hermes: its source code) and still need checking against real installs.
 
 ## Why
 

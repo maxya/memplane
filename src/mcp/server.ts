@@ -5,6 +5,7 @@ import { loadConfig } from "../config.js";
 import { openIndex } from "../index/build.js";
 import { type Ctx, paths } from "../paths.js";
 import { enqueue, propose, why } from "../store.js";
+import { VERSION } from "../version.js";
 
 const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(v, null, 2) }] });
 
@@ -16,7 +17,7 @@ const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.st
 export function serve(ctx: Ctx, clientName = "mcp-client") {
   const by = `agent:${clientName}`;
   return serveStdio(() => {
-    const server = new McpServer({ name: "memplane", version: "0.0.1" }, { capabilities: { tools: {} } });
+    const server = new McpServer({ name: "memplane", version: VERSION }, { capabilities: { tools: {} } });
 
     server.registerTool(
       "memory_search",

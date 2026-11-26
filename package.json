@@ -1,6 +1,6 @@
 {
   "name": "memplane",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "One memory, every agent, in git. Keeps Claude Code, Codex, Hermes and OpenClaw memory in sync, with provenance, quarantine and forget-everywhere.",
   "license": "Apache-2.0",
   "type": "module",

@@ -11,11 +11,12 @@ import { addFact, forget, init, isInitialized, listInbox, loadCandidates, resolv
 import { purgeFact } from "./sync/purge.js";
 import { runSync } from "./sync/run.js";
 import { startWatch } from "./sync/watch.js";
+import { VERSION } from "./version.js";
 
 const ctx = defaultCtx();
 const program = new Command();
 
-program.name("memplane").description("One memory, every agent, in git.").version("0.0.1");
+program.name("memplane").description("One memory, every agent, in git.").version(VERSION);
 
 program
   .command("init")

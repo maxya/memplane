@@ -83,7 +83,9 @@ the inbox (committed) would have held secrets in plain text; tests read the deve
 
 ## Deferred
 
-(filled in during the phase)
+- OpenClaw daily notes: not harvested (running context, not durable facts).
+- Claude auto memory `project`/`reference` notes: skipped until project scopes (M2).
+- filter-repo purge path: optional and untested here (not installed); its test skips with a stated reason.
 
 ## Review responses
 
@@ -108,4 +110,13 @@ the inbox (committed) would have held secrets in plain text; tests read the deve
 
 ## Summary
 
-(filled in at close)
+Released as **v0.1.0** (local tag; not published).
+
+- **Done (9):** Hermes format, Hermes config limits, golden fixtures (synthetic), edited-entry pairing,
+  read-only harvest sources, secret scan, `forget --purge`, `watch`, plugin packaging.
+- **Partly done, rest blocked (3):** Windows (fixes + Linux tests; CI run needs a push), README demo (script +
+  tape; GIF needs vhs), npm release (version bumped and tagged; publishing is Max's).
+- **Deferred:** OpenClaw daily notes and Claude auto memory `project`/`reference` notes are not harvested
+  (by design until M2 project scopes). The filter-repo purge path is untested here (filter-repo not installed).
+- **Review:** 2 rounds. Round 1 BLOCKING (2 MAJOR, 5 MINOR, all fixed); round 2 PASS (2 MINOR, fixed after).
+- **Tests:** 16 -> 85 (84 pass, 1 skipped: filter-repo).
