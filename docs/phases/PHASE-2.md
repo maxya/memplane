@@ -1,0 +1,52 @@
+# Phase 2: M2 (v0.2 Reach)
+
+Started 2026-11-26 from tag `phase-2-start` (= v0.1.0, 85 tests).
+
+## Tasks in scope, in order
+
+| # | Task (TASKS.md M2) | Plan |
+| --- | --- | --- |
+| 1 | Gemini CLI adapter | Managed block in `~/.gemini/GEMINI.md` (role `all`). If `~/.gemini/settings.json` sets `context.fileName`, write to its first name. Synthetic fixture from docs. |
+| 2 | OpenCode adapter | Managed block in `~/.config/opencode/AGENTS.md` (`$XDG_CONFIG_HOME` honored, TODO(verify)). **Never creates the file by default**: without it OpenCode reads `~/.claude/CLAUDE.md` (docs), so creating it would hide the user's Claude rules from OpenCode. `create = true` opts in; doctor explains. |
+| 3 | ChatGPT import | `memplane import chatgpt [file]` (stdin if no file). Parses the memory-export text format; fixture = Portable Memory's `Conformance/fixtures/transfer/sample-export.txt` (MIT, vendored with source). Each memory is proposed as `agent:chatgpt`, `via: import`, `agent-inferred`, screened. `--dry-run`. |
+| 4 | Inbox TUI | `memplane inbox -i`: readline over injectable streams; keys a(pprove)/r(eject)/s(kip)/q(uit), plus `n` for approve `--not-a-secret` on secret items. No new dependency. |
+| 5 | `.mem` export and import | Portable Memory format 1.1.0 (spec @ `f341f07`). Export: facts -> `episode` records, tombstones -> `audit/tombstones.jsonl`, Canonical JSON (checked against the official `canonical-json.json` vectors), `CHECKSUMS`, manifest with `files`, `counts`, `bundleDigest`. Import: verify checksums + path containment first, apply tombstones first, then episodes as screened `agent-inferred` (or `external` when `sourceType` says web/document/tool). Official `sample.mem` fixture vendored. Claimed level: L0 (honest: memplane does not keep foreign kinds). |
+| 6 | Project scopes | `[projects.<slug>]` in memplane.toml with `path` and `remote` (`memplane project add <slug> <path>` reads the remote). `project:<slug>` facts go only to that project's files; global files get global facts only. Project files: Claude `CLAUDE.local.md` (personal by design, per docs). memplane never writes a project file git would commit: if not ignored, it adds the path to the repo's local `.git/info/exclude` (never `.gitignore`) and doctor says so. `memplane add --here` picks the project from the cwd's git remote. |
+| 7 | Cursor rules adapter | Project-level only: Cursor User Rules are settings, not files (docs). Writes `<project>/.cursor/rules/memplane.mdc` (`alwaysApply: true` frontmatter + managed block) for each configured project: global facts + that project's facts. Same exclude rule as task 6. |
+
+Order: 1-2 are small and independent; 3-5 add the import/export paths; 6 is the base for 7.
+
+## Design notes
+
+- **Per-file scopes.** `TargetFile` gains optional `scopes`: the fact scopes it receives. Default (user-level files):
+  `global`, `agent:<name>` and the machine's `scopes` from config. Project files: `project:<slug>` (Claude) or
+  `global` + `project:<slug>` (Cursor, which has no user-level file).
+- **Import trust.** Imported text came from another system, so it is never `user-stated`. The memory list a user
+  pastes from ChatGPT was written by ChatGPT: `agent-inferred`, screened, provenance `agent:chatgpt`/`via: import`.
+- **.mem mapping.** fact -> `episode` with `id: ep_<fact id>`, `summary` = `details` = text, `categories` = [fact
+  file stem, tags...], `pinned` = priority pin, `metadata` (string map) carries `memplane.trust/scope/priority/file`,
+  `sourceType: "memplane"`. Required episode fields filled with neutral values (documented). A memplane tombstone
+  only has a hash; it is exported with `targetID: ep_<fact id>` (the id is in the tombstone record).
+- **Canonical JSON** implemented in `src/core/canonical.ts` (pure), checked against every official vector.
+
+## Risks
+
+- Synthetic fixtures for Gemini/OpenCode/Cursor may not match real files: cite docs, TODO(verify), BLOCKED.md.
+- Writing project files into user repos is new territory: the exclude rule and doctor output are the safety net.
+
+## Items needing Max
+
+BLOCKED.md: real Gemini/OpenCode/Cursor files; the Gemini per-project private memory folder location (docs do
+not name it); whether Cursor User Rules can be read from disk.
+
+## Deferred
+
+(filled in during the phase)
+
+## Review responses
+
+(filled in during the phase)
+
+## Summary
+
+(filled in at close)
