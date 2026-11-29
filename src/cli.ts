@@ -42,12 +42,15 @@ program
   .option("-t, --tags <tags>", "comma-separated tags")
   .option("--here", "scope the fact to the project of the current directory (see `memplane project add`)")
   .action((words: string[], o: { file: string; scope: string; priority: Priority; tags?: string; here?: boolean }) => {
+    if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
     if (o.here) {
       const s = scopeForDir(ctx, process.cwd());
       if (!s) return fail("This directory is not in a known project. Run `memplane project add <slug>` here first.");
       o.scope = s;
     }
     if (!/^(global|project:[\w.-]+|agent:[\w.-]+)$/.test(o.scope)) return fail(`Invalid scope "${o.scope}".`);
+    if (!["pin", "high", "normal", "low"].includes(o.priority))
+      return fail(`Invalid priority "${o.priority}": use pin, high, normal or low.`);
     const id = addFact(ctx, words.join(" "), {
       trust: "user-stated",
       by: "user",
@@ -108,6 +111,7 @@ program
   .option("--yes", "confirm --purge")
   .option("--filter-repo", "purge with git filter-repo (substring replacement) instead of the built-in rewrite")
   .action((id: string, o: { purge?: boolean; yes?: boolean; filterRepo?: boolean }) => {
+    if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
     if (o.purge) {
       if (!o.yes) {
         console.error(
@@ -186,6 +190,7 @@ project
   .argument("<slug>")
   .argument("[path]")
   .action((slug: string, path: string | undefined) => {
+    if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
     const r = projectAdd(ctx, slug, path ?? process.cwd());
     console.log(`Added project:${r.slug} -> ${r.path}${r.remote ? ` (${r.remote})` : " (no git remote)"}`);
     console.log(
@@ -207,6 +212,7 @@ program
   .argument("<dir>", "new or empty directory to write")
   .option("--format <format>", "mem", "mem")
   .action((dir: string, o: { format: string }) => {
+    if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
     if (o.format !== "mem") return fail(`Unknown export format "${o.format}". Supported: mem.`);
     const r = exportMem(ctx, dir);
     console.log(`Wrote ${r.episodes} memories and ${r.tombstones} tombstones to ${r.dir}.`);
@@ -285,6 +291,7 @@ program
   .description("run the MCP server over stdio")
   .option("--client <name>", "name recorded as the author of facts added through MCP", "mcp-client")
   .action((o: { client: string }) => {
+    if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
     loadConfig(paths(ctx).config, ctx.home); // fail early on a bad config
     serve(ctx, o.client);
   });

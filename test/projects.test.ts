@@ -6,7 +6,7 @@ import { loadConfig } from "../src/config.js";
 import { doctor } from "../src/doctor.js";
 import { paths } from "../src/paths.js";
 import { normalizeRemote, projectAdd, scopeForDir } from "../src/projects.js";
-import { addFact, init, loadCandidates } from "../src/store.js";
+import { addFact, init, listInbox, loadCandidates, resolveInbox } from "../src/store.js";
 import { runSync } from "../src/sync/run.js";
 import { fakeHome, files } from "./helpers.js";
 
@@ -107,6 +107,26 @@ describe("project scopes", () => {
     expect(read(files(ctx).claude)).not.toContain("staging.internal");
   });
 
+  it("keeps project scope when a quarantined project edit is approved from the inbox", () => {
+    const { ctx, local } = withProject();
+    runSync(ctx);
+    writeFileSync(
+      local,
+      read(local).replace(
+        "<!-- memplane:end -->",
+        "- Staging dashboard is at https://staging.myapi.internal\n<!-- memplane:end -->",
+      ),
+    );
+    runSync(ctx);
+    const [item] = listInbox(ctx);
+    expect(item?.scope).toBe("project:myapi");
+    resolveInbox(ctx, item.cid, true);
+    runSync(ctx);
+    const c = loadCandidates(ctx).candidates.find((x) => x.text.includes("staging.myapi.internal"));
+    expect(c?.state.scope).toBe("project:myapi");
+    expect(read(files(ctx).claude)).not.toContain("staging.myapi.internal");
+  });
+
   it("dry run writes neither the project file nor the exclude entry", () => {
     const { ctx, repo, local } = withProject();
     const r = runSync(ctx, { dryRun: true });
@@ -121,5 +141,17 @@ describe("project scopes", () => {
     writeFileSync(cfgPath, `${readFileSync(cfgPath, "utf8")}\n[projects.gone]\npath = "~/nowhere"\n`);
     expect(() => runSync(ctx)).not.toThrow();
     expect(() => projectAdd(ctx, "../evil", ctx.home)).toThrow(/slug/);
+  });
+
+  it("handles dotted project slugs in memplane.toml without nesting tables", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    const repo = join(ctx.home, "code", "my.app");
+    mkdirSync(repo, { recursive: true });
+    g(repo, "init", "-q");
+    projectAdd(ctx, "my.app", repo);
+    const cfg = loadConfig(paths(ctx).config, ctx.home);
+    expect(cfg.projects["my.app"]).toEqual({ path: repo, remote: undefined });
+    expect(scopeForDir(ctx, repo)).toBe("project:my.app");
   });
 });

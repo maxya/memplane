@@ -145,4 +145,24 @@ describe("the demo moment: one memory, every agent", () => {
     expect(labels).toContain("AGENTS.override.md exists");
     expect(doctor(ctx).find((c) => c.label.includes("AGENTS.override.md"))?.ok).toBe(false);
   });
+
+  it("rejects escaping --file paths in addFact and invalid priority/uninitialized store in CLI", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    expect(() =>
+      addFact(ctx, "Escaping fact", { trust: "user-stated", by: "user", via: "cli", file: "../../outside.md" }),
+    ).toThrow(/inside facts\//);
+    expect(() =>
+      addFact(ctx, "Absolute path fact", { trust: "user-stated", by: "user", via: "cli", file: "/tmp/outside.md" }),
+    ).toThrow(/inside facts\//);
+    expect(() =>
+      addFact(ctx, "Bad priority fact", {
+        trust: "user-stated",
+        by: "user",
+        via: "cli",
+        priority: "urgent" as never,
+      }),
+    ).toThrow(/Invalid priority/);
+    expect(existsSync(join(ctx.home, "outside.md"))).toBe(false);
+  });
 });

@@ -172,7 +172,7 @@ export const cursor = blockAdapter({
   projectFiles: (p) => [
     { path: join(p, ".cursor", "rules", "memplane.mdc"), role: "all", maxChars: 4000, scopes: ["global"] },
   ],
-  newFile: "---\ndescription: memplane: the user's shared memory\nalwaysApply: true\n---\n",
+  newFile: '---\ndescription: "memplane: the user\'s shared memory"\nalwaysApply: true\n---\n',
 });
 
 export const ADAPTERS: Adapter[] = [claudeCode, codex, hermes, openclaw, geminiCli, opencode, cursor];

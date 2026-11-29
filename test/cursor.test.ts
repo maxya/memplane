@@ -28,7 +28,9 @@ describe("Cursor rules adapter (project-level)", () => {
     const { ctx, rule } = setup();
     runSync(ctx);
     const r = read(rule);
-    expect(r.startsWith("---\ndescription: memplane: the user's shared memory\nalwaysApply: true\n---\n\n")).toBe(true);
+    expect(r.startsWith('---\ndescription: "memplane: the user\'s shared memory"\nalwaysApply: true\n---\n\n')).toBe(
+      true,
+    );
     expect(r).toContain("- Uses pnpm, never npm");
     expect(r).toContain("- Web app uses Astro 6");
     expect(r).not.toContain("Other project fact");
@@ -45,7 +47,7 @@ describe("Cursor rules adapter (project-level)", () => {
     runSync(ctx);
     expect(
       read(rule).startsWith(
-        "---\ndescription: memplane: the user's shared memory\nalwaysApply: true\nglobs: src/**\n---\n",
+        '---\ndescription: "memplane: the user\'s shared memory"\nalwaysApply: true\nglobs: src/**\n---\n',
       ),
     ).toBe(true);
     expect(read(rule)).toContain("- Web app uses Astro 6");

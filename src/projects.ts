@@ -46,7 +46,8 @@ export function projectAdd(ctx: Ctx, slug: string, dir: string): { slug: string;
   const path = realpathSync(dir);
   const root = run(path, ["rev-parse", "--show-toplevel"]) ?? path;
   const remote = gitRemote(root);
-  const lines = [`\n[projects.${slug}]`, `path = ${JSON.stringify(root)}`]; // a JSON string is a valid TOML basic string
+  const key = slug.includes(".") ? JSON.stringify(slug) : slug;
+  const lines = [`\n[projects.${key}]`, `path = ${JSON.stringify(root)}`]; // a JSON string is a valid TOML basic string
   if (remote) lines.push(`remote = ${JSON.stringify(remote)}`);
   appendFileSync(paths(ctx).config, `${lines.join("\n")}\n`, { mode: 0o600 });
   return { slug, path: root, remote };

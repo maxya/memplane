@@ -148,9 +148,20 @@ const bad = (why: string): never => {
 
 /** Verify the whole bundle before reading any record (spec §4, step 1). Returns the verified file contents. */
 function verify(dir: string): { manifest: Record<string, unknown>; files: Map<string, string> } {
-  if (!existsSync(join(dir, "manifest.json"))) bad("no manifest.json");
+  if (!existsSync(dir)) bad("bundle directory does not exist");
   const root = realpathSync(dir);
-  const manifest = parseJson(readFileSync(join(dir, "manifest.json"), "utf8")) as Record<string, unknown>;
+  const readRegular = (p: string): Buffer => {
+    const abs = resolve(root, p);
+    if (!abs.startsWith(root + sep)) return bad(`path escapes the bundle: ${p}`);
+    if (!existsSync(abs)) return bad(`missing file ${p}`);
+    const st = lstatSync(abs);
+    if (!st.isFile()) return bad(`${p} is not a regular file (symlinks are refused)`);
+    if (!realpathSync(abs).startsWith(root + sep)) return bad(`path escapes the bundle: ${p}`);
+    if (st.size > MAX_FILE_BYTES) return bad(`${p} is larger than ${MAX_FILE_BYTES} bytes`);
+    return readFileSync(abs);
+  };
+  if (!existsSync(join(root, "manifest.json"))) bad("no manifest.json");
+  const manifest = parseJson(readRegular("manifest.json").toString("utf8")) as Record<string, unknown>;
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) bad("manifest is not an object");
   if (typeof manifest.format !== "string" || !/^1\.\d+\.\d+$/.test(manifest.format))
     bad(`unsupported format ${String(manifest.format)}`);
@@ -166,28 +177,23 @@ function verify(dir: string): { manifest: Record<string, unknown>; files: Map<st
       p.split("/").some((s) => s === ".." || s === "")
     )
       return bad(`unsafe path ${JSON.stringify(p)}`);
-    const abs = resolve(root, p);
-    if (!abs.startsWith(root + sep)) return bad(`path escapes the bundle: ${p}`);
-    if (!existsSync(abs)) return bad(`missing file ${p}`);
-    const st = lstatSync(abs);
-    if (!st.isFile()) return bad(`${p} is not a regular file (symlinks are refused)`);
-    if (!realpathSync(abs).startsWith(root + sep)) return bad(`path escapes the bundle: ${p}`);
-    if (st.size > MAX_FILE_BYTES) return bad(`${p} is larger than ${MAX_FILE_BYTES} bytes`);
-    const buf = readFileSync(abs);
+    const buf = readRegular(p);
     if (sha256(buf) !== f.sha256) return bad(`checksum mismatch for ${p}`);
     if (typeof f.bytes === "number" && f.bytes !== buf.length) return bad(`size mismatch for ${p}`);
     files.set(p, buf.toString("utf8"));
   }
-  const checksumsPath = join(dir, "CHECKSUMS");
+  const checksumsPath = join(root, "CHECKSUMS");
   if (existsSync(checksumsPath)) {
     const expected = [...(manifest.files as { path: string; sha256: string }[])]
       .sort((a, b) => (a.path < b.path ? -1 : 1))
       .map((f) => `${f.sha256}  ${f.path}\n`)
       .join("");
-    const actual = readFileSync(checksumsPath, "utf8");
+    const actual = readRegular("CHECKSUMS").toString("utf8");
     if (actual !== expected) bad("CHECKSUMS does not match manifest.files");
     if (typeof manifest.bundleDigest === "string" && manifest.bundleDigest !== sha256(actual))
       bad("bundleDigest mismatch");
+  } else if (typeof manifest.bundleDigest === "string") {
+    bad("CHECKSUMS missing while bundleDigest is set");
   }
   return { manifest, files };
 }

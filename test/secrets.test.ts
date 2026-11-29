@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { findSecrets, redact } from "../src/core/secrets.js";
+import { openIndex } from "../src/index/build.js";
 import { addFact, enqueue, init, listInbox, loadCandidates, resolveInbox } from "../src/store.js";
 import { runSync } from "../src/sync/run.js";
 import { fakeHome, files } from "./helpers.js";
@@ -158,5 +159,19 @@ describe("allow list robustness", () => {
     addFact(ctx, `Key ${AWS}`, { trust: "user-stated", by: "user", via: "cli" });
     expect(() => runSync(ctx)).not.toThrow();
     expect(listInbox(ctx)[0].secret).toBe(true);
+  });
+
+  it("never exposes a secret through the search index before sync runs", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    addFact(ctx, `Deploy bucket key is ${AWS}`, { trust: "user-stated", by: "user", via: "cli" });
+    addFact(ctx, "Deploy bucket is in us-east-1", { trust: "user-stated", by: "user", via: "cli" });
+    const idx = openIndex(ctx, ":memory:");
+    try {
+      const hits = idx.search("Deploy bucket");
+      expect(hits.map((h) => h.text)).toEqual(["Deploy bucket is in us-east-1"]);
+    } finally {
+      idx.close();
+    }
   });
 });

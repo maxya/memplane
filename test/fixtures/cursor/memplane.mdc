@@ -1,5 +1,5 @@
 ---
-description: memplane: the user's shared memory
+description: "memplane: the user's shared memory"
 alwaysApply: true
 ---
 

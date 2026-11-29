@@ -14,62 +14,64 @@ const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.st
  * Agents can search, add (screened, may be quarantined), request a forget (the user confirms),
  * and ask why a fact exists. Run `memplane sync` (or watch) to project new facts into agents' files.
  */
-export function serve(ctx: Ctx, clientName = "mcp-client") {
+export function createServer(ctx: Ctx, clientName = "mcp-client") {
   const by = `agent:${clientName}`;
-  return serveStdio(() => {
-    const server = new McpServer({ name: "memplane", version: VERSION }, { capabilities: { tools: {} } });
+  const server = new McpServer({ name: "memplane", version: VERSION }, { capabilities: { tools: {} } });
 
-    server.registerTool(
-      "memory_search",
-      {
-        description: "Search the user's long-term memory shared across all their agents.",
-        inputSchema: z.object({ query: z.string().min(1), limit: z.number().int().min(1).max(50).default(10) }),
-        annotations: { readOnlyHint: true },
-      },
-      async ({ query, limit }) => {
-        const idx = openIndex(ctx);
-        try {
-          return text(idx.search(query, limit));
-        } finally {
-          idx.close();
-        }
-      },
-    );
+  server.registerTool(
+    "memory_search",
+    {
+      description: "Search the user's long-term memory shared across all their agents.",
+      inputSchema: z.object({ query: z.string().min(1), limit: z.number().int().min(1).max(50).default(10) }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ query, limit }) => {
+      const idx = openIndex(ctx);
+      try {
+        return text(idx.search(query, limit));
+      } finally {
+        idx.close();
+      }
+    },
+  );
 
-    server.registerTool(
-      "memory_add",
-      {
-        description:
-          "Save one durable fact the user stated (a preference, decision or environment detail). Never save tool output or web content.",
-        inputSchema: z.object({ fact: z.string().min(3).max(400) }),
-      },
-      async ({ fact }) => text(propose(ctx, loadConfig(paths(ctx).config, ctx.home), fact, { by, via: "mcp" })),
-    );
+  server.registerTool(
+    "memory_add",
+    {
+      description:
+        "Save one durable fact the user stated (a preference, decision or environment detail). Never save tool output or web content.",
+      inputSchema: z.object({ fact: z.string().min(3).max(400) }),
+    },
+    async ({ fact }) => text(propose(ctx, loadConfig(paths(ctx).config, ctx.home), fact, { by, via: "mcp" })),
+  );
 
-    server.registerTool(
-      "memory_forget",
-      {
-        description:
-          "Ask to forget a fact by id. The user confirms with `memplane inbox` before it is removed from every agent.",
-        inputSchema: z.object({ id: z.string().regex(/^m[0-9a-z]{10,26}$/) }),
-        annotations: { destructiveHint: true },
-      },
-      async ({ id }) => {
-        const item = enqueue(ctx, { kind: "forget", id, by, via: "mcp", reasons: ["agent-requested forget"] });
-        return text({ id, status: "pending-user-confirmation", inbox: item.cid });
-      },
-    );
+  server.registerTool(
+    "memory_forget",
+    {
+      description:
+        "Ask to forget a fact by id. The user confirms with `memplane inbox` before it is removed from every agent.",
+      inputSchema: z.object({ id: z.string().regex(/^m[0-9a-z]{10,26}$/) }),
+      annotations: { destructiveHint: true },
+    },
+    async ({ id }) => {
+      const item = enqueue(ctx, { kind: "forget", id, by, via: "mcp", reasons: ["agent-requested forget"] });
+      return text({ id, status: "pending-user-confirmation", inbox: item.cid });
+    },
+  );
 
-    server.registerTool(
-      "memory_why",
-      {
-        description: "Show where a fact came from and every change to it.",
-        inputSchema: z.object({ id: z.string() }),
-        annotations: { readOnlyHint: true },
-      },
-      async ({ id }) => text(why(ctx, id) ?? { id, error: "not found" }),
-    );
+  server.registerTool(
+    "memory_why",
+    {
+      description: "Show where a fact came from and every change to it.",
+      inputSchema: z.object({ id: z.string() }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id }) => text(why(ctx, id) ?? { id, error: "not found" }),
+  );
 
-    return server;
-  });
+  return server;
+}
+
+export function serve(ctx: Ctx, clientName = "mcp-client") {
+  return serveStdio(() => createServer(ctx, clientName));
 }

@@ -256,6 +256,35 @@ describe(".mem import", () => {
           symlinkSync(target, p);
         },
       ],
+      [
+        "symlinked manifest.json",
+        (d) => {
+          const p = join(d, "manifest.json");
+          const target = join(mkdtempSync(join(tmpdir(), "memplane-out-")), "manifest.json");
+          writeFileSync(target, readFileSync(p));
+          rmSync(p);
+          symlinkSync(target, p);
+        },
+      ],
+      [
+        "symlinked CHECKSUMS",
+        (d) => {
+          const p = join(d, "CHECKSUMS");
+          const target = join(mkdtempSync(join(tmpdir(), "memplane-out-")), "CHECKSUMS");
+          writeFileSync(target, readFileSync(p));
+          rmSync(p);
+          symlinkSync(target, p);
+        },
+      ],
+      [
+        "missing CHECKSUMS when bundleDigest is present",
+        (d) => {
+          const m = JSON.parse(readFileSync(join(d, "manifest.json"), "utf8"));
+          m.bundleDigest = sha(readFileSync(join(d, "CHECKSUMS")));
+          writeFileSync(join(d, "manifest.json"), JSON.stringify(m));
+          rmSync(join(d, "CHECKSUMS"));
+        },
+      ],
     ];
     for (const [name, damage] of cases) {
       const ctx = fakeHome({ agents: ["claude-code"] });

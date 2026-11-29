@@ -1,5 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { type Config, DEFAULT_CONFIG_TOML } from "./config.js";
 import type { Candidate } from "./core/compile.js";
 import { type Fact, newFactId, parseFacts, renderFact } from "./core/fact.js";
@@ -137,6 +137,7 @@ export interface AddOptions {
 }
 
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
+const PRIORITIES = new Set<Priority>(["pin", "high", "normal", "low"]);
 
 /** Add a fact. Returns the existing id if the same text is already stored. */
 export function addFact(ctx: Ctx, text: string, o: AddOptions): string {
@@ -150,9 +151,13 @@ export function addFactEx(ctx: Ctx, text: string, o: AddOptions): { id: string; 
   const existing = loadCandidates(ctx).candidates.find((c) => !c.state.forgotten && clean(c.text) === t);
   if (existing) return { id: existing.id, created: false };
 
+  if (o.priority !== undefined && !PRIORITIES.has(o.priority))
+    throw new Error(`Invalid priority "${String(o.priority)}": use pin, high, normal or low.`);
   const id = o.id && /^m[0-9a-z]{10,26}$/.test(o.id) && !idTaken(ctx, o.id) ? o.id : newFactId();
   const rel = o.file ?? "general.md";
-  const abs = join(paths(ctx).facts, rel);
+  const factsRoot = resolve(paths(ctx).facts);
+  const abs = resolve(factsRoot, rel);
+  if (!abs.startsWith(factsRoot + sep)) throw new Error(`Invalid fact file "${rel}": must stay inside facts/.`);
   mkdirSync(dirname(abs), { recursive: true });
   const title = rel.replace(/\.md$/, "").split("/").pop() ?? "Facts";
   const current = existsSync(abs) ? readFileSync(abs, "utf8") : `# ${title[0].toUpperCase()}${title.slice(1)}\n\n`;
@@ -316,7 +321,8 @@ export function quarantineSecrets(ctx: Ctx): number {
     const lines = readFileSync(abs, "utf8").split("\n");
     lines.splice(hit.line - 1, 1);
     writeFileSync(abs, lines.join("\n"), { mode: 0o600 });
-    const by = fold(readLedger(paths(ctx).ledger)).get(hit.id)?.events[0]?.by ?? "user";
+    const state = fold(readLedger(paths(ctx).ledger)).get(hit.id);
+    const by = state?.events[0]?.by ?? "user";
     const items = listInbox(ctx);
     const item: InboxItem = {
       cid: newCid(items),
@@ -327,6 +333,9 @@ export function quarantineSecrets(ctx: Ctx): number {
       reasons: secretReasons(hit.text),
       at: now(),
       file: hit.file,
+      ...(state?.scope && state.scope !== "global" ? { scope: state.scope } : {}),
+      ...(hit.tags.length ? { tags: hit.tags } : {}),
+      ...(state?.priority && state.priority !== "normal" ? { priority: state.priority } : {}),
       secret: true,
     };
     park(ctx, item.cid, hit.text);
@@ -422,6 +431,9 @@ export interface InboxItem {
   source?: LedgerEvent["source"];
   /** Fact file (relative to facts/) an approved fact goes to. */
   file?: string;
+  scope?: string;
+  tags?: string[];
+  priority?: Priority;
   /** `text` is redacted; the original is parked, git-ignored, in .memplane/quarantine/secrets.jsonl. */
   secret?: boolean;
 }
@@ -504,6 +516,9 @@ export function resolveInbox(
       by: item.by,
       via: "inbox",
       file: item.file ?? harvestFile(item.by),
+      scope: item.scope,
+      tags: item.tags,
+      priority: item.priority,
       source: item.source,
     });
   if (approve && item.kind === "forget" && item.id) forget(ctx, item.id, "user");
@@ -549,6 +564,16 @@ export function propose(
     return { status: "accepted", id, created, reasons: [] };
   }
   const reasons = s.reasons.length ? s.reasons : [`trust:${trust}`];
-  const item = enqueue(ctx, { kind: "fact", text: clean(text), by: o.by, via: o.via, reasons, source: o.source, file });
+  const item = enqueue(ctx, {
+    kind: "fact",
+    text: clean(text),
+    by: o.by,
+    via: o.via,
+    reasons,
+    source: o.source,
+    file,
+    ...(o.scope ? { scope: o.scope } : {}),
+    ...(o.tags?.length ? { tags: o.tags } : {}),
+  });
   return { status: "quarantined", cid: item.cid, reasons };
 }
