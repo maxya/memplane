@@ -546,7 +546,15 @@ export function propose(
     scope?: string;
     id?: string;
   },
-): { status: "accepted" | "quarantined"; id?: string; created?: boolean; cid?: string; reasons: string[] } {
+): {
+  status: "accepted" | "quarantined" | "tombstoned";
+  id?: string;
+  created?: boolean;
+  cid?: string;
+  reasons: string[];
+} {
+  // Forget is terminal (invariant 6): a forgotten text never comes back, through harvest, MCP or any import.
+  if (tombstoneHashes(ctx).has(sha(clean(text)))) return { status: "tombstoned", reasons: ["tombstoned"] };
   const trust = o.trust ?? "agent-inferred";
   const s = screenFor(ctx, text);
   const file = harvestFile(o.by, o.role);

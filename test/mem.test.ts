@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -312,3 +313,61 @@ function rehash(dir: string) {
   delete m.bundleDigest;
   writeFileSync(join(dir, "manifest.json"), JSON.stringify(m));
 }
+
+describe("review phase 2 round 1", () => {
+  const cfgOf = (ctx: ReturnType<typeof fakeHome>) => loadConfig(paths(ctx).config, ctx.home);
+
+  it("never resurrects a forgotten fact from a .mem bundle (invariant 6)", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    const id = addFact(ctx, "Likes tabs over spaces", { trust: "user-stated", by: "user", via: "cli" });
+    const dir = tmp();
+    exportMem(ctx, dir);
+    forget(ctx, id, "user");
+    const r = importMem(ctx, cfgOf(ctx), dir);
+    expect(r).toMatchObject({ accepted: 0, quarantined: 0, tombstoned: 1 });
+    expect(loadCandidates(ctx).candidates.some((c) => c.text === "Likes tabs over spaces")).toBe(false);
+    expect(listInbox(ctx)).toHaveLength(0);
+  });
+
+  it("keeps a quarantined project-scoped episode's scope through approval", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    addFact(ctx, "Deploy myapi with make deploy", {
+      trust: "user-stated",
+      by: "user",
+      via: "cli",
+      scope: "project:myapi",
+    });
+    const dir = tmp();
+    exportMem(ctx, dir);
+    const other = fakeHome({ agents: ["claude-code"] });
+    init(other);
+    const ep = join(dir, "items", "episode.jsonl");
+    writeFileSync(ep, readFileSync(ep, "utf8").replace('"sourceType":"memplane"', '"sourceType":"web"'));
+    rehash(dir);
+    importMem(other, cfgOf(other), dir);
+    const [item] = listInbox(other);
+    expect(item.scope).toBe("project:myapi");
+  });
+
+  it("rejects a malformed manifest entry as an invalid bundle, and export into a file clearly", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    const dir = tmp();
+    cpSync(join(FIX, "sample.mem"), dir, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+    m.files.push(null);
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify(m));
+    expect(() => importMem(ctx, cfgOf(ctx), dir)).toThrow(/Invalid \.mem bundle/);
+    const file = join(dir, "manifest.json");
+    expect(() => exportMem(ctx, file)).toThrow(/not a directory/);
+  });
+
+  it("commits what it imports", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    importMem(ctx, cfgOf(ctx), join(FIX, "sample.mem"));
+    expect(execFileSync("git", ["-C", ctx.store, "status", "--porcelain"], { encoding: "utf8" })).toBe("");
+  });
+});

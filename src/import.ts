@@ -1,12 +1,15 @@
 import type { Config } from "./config.js";
 import { parseTransferText } from "./core/transfer.js";
-import type { Ctx } from "./paths.js";
-import { propose } from "./store.js";
+import { type Ctx, paths } from "./paths.js";
+import { commitStore, propose } from "./store.js";
+import { withLock } from "./sync/lock.js";
 
 export interface ImportReport {
   found: number;
   accepted: number;
   quarantined: number;
+  /** Already forgotten here: never imported again (invariant 6). */
+  tombstoned: number;
 }
 
 const tagOf = (section: string) =>
@@ -27,9 +30,14 @@ export function importChatGPT(
   o: { dryRun?: boolean; source?: string },
 ): ImportReport {
   const entries = parseTransferText(text);
-  const r: ImportReport = { found: entries.length, accepted: 0, quarantined: 0 };
+  const r: ImportReport = { found: entries.length, accepted: 0, quarantined: 0, tombstoned: 0 };
   if (o.dryRun) return r;
-  for (const e of entries) {
+  return withLock(paths(ctx).lock, () => {
+    for (const e of entries) addOne(e);
+    commitStore(ctx, `import: chatgpt (+${r.accepted}, ${r.quarantined} quarantined)`);
+    return r;
+  });
+  function addOne(e: (typeof entries)[number]) {
     const tag = e.section ? tagOf(e.section) : "";
     const res = propose(ctx, cfg, e.text, {
       by: "agent:chatgpt",
@@ -38,7 +46,7 @@ export function importChatGPT(
       source: { kind: "import", path: o.source ?? "stdin" },
     });
     if (res.status === "accepted") r.accepted++;
+    else if (res.status === "tombstoned") r.tombstoned++;
     else r.quarantined++;
   }
-  return r;
 }

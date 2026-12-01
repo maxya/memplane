@@ -5,7 +5,7 @@ import { loadConfig } from "../src/config.js";
 import { parseTransferText } from "../src/core/transfer.js";
 import { importChatGPT } from "../src/import.js";
 import { paths } from "../src/paths.js";
-import { init, listInbox, loadCandidates } from "../src/store.js";
+import { forget, init, listInbox, loadCandidates } from "../src/store.js";
 import { fakeHome } from "./helpers.js";
 
 const FIX = join(import.meta.dirname, "fixtures", "chatgpt");
@@ -62,5 +62,18 @@ describe("memplane import chatgpt", () => {
     expect(loadCandidates(ctx).candidates).toHaveLength(0);
     expect(importChatGPT(ctx, cfg, text, {})).toMatchObject({ found: 2, accepted: 1, quarantined: 1 });
     expect(listInbox(ctx)[0].reasons).toContain("instruction-override");
+  });
+});
+
+describe("review phase 2 round 1", () => {
+  it("never resurrects a forgotten fact from a ChatGPT list (invariant 6)", () => {
+    const ctx = fakeHome({ agents: ["claude-code"] });
+    init(ctx);
+    const cfg = loadConfig(paths(ctx).config, ctx.home);
+    importChatGPT(ctx, cfg, "- Likes tabs over spaces\n", {});
+    const id = loadCandidates(ctx).candidates[0].id;
+    forget(ctx, id, "user");
+    expect(importChatGPT(ctx, cfg, "- Likes tabs over spaces\n", {})).toMatchObject({ accepted: 0, tombstoned: 1 });
+    expect(loadCandidates(ctx).candidates).toHaveLength(0);
   });
 });

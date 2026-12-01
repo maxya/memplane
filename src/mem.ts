@@ -1,12 +1,22 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import type { Config } from "./config.js";
 import { canonicalize, parseJson } from "./core/canonical.js";
 import { readLedger, type Trust } from "./core/ledger.js";
 import { isProfileFile } from "./core/roles.js";
 import { type Ctx, paths } from "./paths.js";
-import { enqueue, listInbox, loadCandidates, looksSecret, propose } from "./store.js";
+import { commitStore, enqueue, listInbox, loadCandidates, looksSecret, propose } from "./store.js";
+import { withLock } from "./sync/lock.js";
 import { VERSION } from "./version.js";
 
 /**
@@ -38,6 +48,7 @@ export interface ExportReport {
 
 /** Write the store as a `.mem` bundle into `dir` (created; must be empty). Secrets are never exported. */
 export function exportMem(ctx: Ctx, dir: string): ExportReport {
+  if (existsSync(dir) && !statSync(dir).isDirectory()) throw new Error(`${dir} is not a directory.`);
   if (existsSync(dir) && readdirSync(dir).length > 0) throw new Error(`${dir} is not empty; choose a new directory.`);
   const { candidates } = loadCandidates(ctx);
   const ledger = readLedger(paths(ctx).ledger);
@@ -138,6 +149,8 @@ export interface ImportMemReport {
   episodes: number;
   accepted: number;
   quarantined: number;
+  /** Memories already forgotten here: never imported again (invariant 6). */
+  tombstoned: number;
   forgetRequests: number;
   skippedKinds: string[];
 }
@@ -168,6 +181,7 @@ function verify(dir: string): { manifest: Record<string, unknown>; files: Map<st
   if (!Array.isArray(manifest.files)) bad("manifest.files missing");
   const files = new Map<string, string>();
   for (const f of manifest.files as { path?: unknown; sha256?: unknown; bytes?: unknown }[]) {
+    if (!f || typeof f !== "object" || Array.isArray(f)) return bad("a manifest.files entry is not an object");
     const p = f.path;
     if (
       typeof p !== "string" ||
@@ -236,10 +250,29 @@ const tagOf = (s: string) =>
  * MCP), and a tombstoned episode is never imported.
  */
 export function importMem(ctx: Ctx, cfg: Config, dir: string): ImportMemReport {
+  // Same lock as sync, watch and purge; the result is committed like any other store change.
+  return withLock(paths(ctx).lock, () => {
+    const r = importMemLocked(ctx, cfg, dir);
+    commitStore(
+      ctx,
+      `import: .mem (+${r.accepted}, ${r.quarantined} quarantined, ${r.forgetRequests} forget requests)`,
+    );
+    return r;
+  });
+}
+
+function importMemLocked(ctx: Ctx, cfg: Config, dir: string): ImportMemReport {
   const { manifest, files } = verify(dir);
   const generator = typeof manifest.generator === "string" ? manifest.generator : "unknown";
   const by = `agent:${tagOf(generator.split("/")[0]) || "unknown"}`;
-  const report: ImportMemReport = { episodes: 0, accepted: 0, quarantined: 0, forgetRequests: 0, skippedKinds: [] };
+  const report: ImportMemReport = {
+    episodes: 0,
+    accepted: 0,
+    quarantined: 0,
+    tombstoned: 0,
+    forgetRequests: 0,
+    skippedKinds: [],
+  };
   for (const p of files.keys()) {
     const m = /^items\/([^/]+)\.jsonl$/.exec(p);
     if (m && m[1] !== "episode") report.skippedKinds.push(m[1]);
@@ -289,6 +322,7 @@ export function importMem(ctx: Ctx, cfg: Config, dir: string): ImportMemReport {
       source: { kind: "import", path: dir, ref: id },
     });
     if (res.status === "accepted") report.accepted++;
+    else if (res.status === "tombstoned") report.tombstoned++;
     else report.quarantined++;
   }
   return report;

@@ -3,6 +3,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } fro
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { loadConfig } from "./config.js";
 import { type Ctx, paths } from "./paths.js";
+import { commitStore } from "./store.js";
+import { withLock } from "./sync/lock.js";
 
 /**
  * Project scopes: `project:<slug>` facts live in project-level agent files (e.g. `<repo>/CLAUDE.local.md`) instead of
@@ -49,7 +51,10 @@ export function projectAdd(ctx: Ctx, slug: string, dir: string): { slug: string;
   const key = slug.includes(".") ? JSON.stringify(slug) : slug;
   const lines = [`\n[projects.${key}]`, `path = ${JSON.stringify(root)}`]; // a JSON string is a valid TOML basic string
   if (remote) lines.push(`remote = ${JSON.stringify(remote)}`);
-  appendFileSync(paths(ctx).config, `${lines.join("\n")}\n`, { mode: 0o600 });
+  withLock(paths(ctx).lock, () => {
+    appendFileSync(paths(ctx).config, `${lines.join("\n")}\n`, { mode: 0o600 });
+    commitStore(ctx, `project: add ${slug}`);
+  });
   return { slug, path: root, remote };
 }
 

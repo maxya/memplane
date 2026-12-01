@@ -57,7 +57,19 @@ not name it); whether Cursor User Rules can be read from disk.
 
 ## Review responses
 
-(filled in during the phase)
+### Round 1 (`.review/phase-2-round-1.md`): BLOCKING, 2 MAJOR + 5 MINOR. All addressed.
+
+| Finding | Response |
+| --- | --- |
+| MAJOR imports resurrect forgotten facts (invariant 6) | Fixed: `propose` checks tombstones first; both imports report `tombstoned`. Tests forget, then import (`.mem` and ChatGPT). |
+| MAJOR scope/tags lost on quarantine | Already fixed in Max's commit `67d0ec4` ("up", 2026-11-29): inbox items carry scope, tags and priority. Regression test added: a quarantined project episode keeps `project:myapi`. |
+| MINOR malformed `manifest.files` entry; optional CHECKSUMS | Entry shape now validated ("Invalid .mem bundle"). `67d0ec4` rejects a missing CHECKSUMS when `bundleDigest` is set; a bundle with neither is still accepted, because the per-file SHA-256 in the manifest already covers integrity and the spec makes `bundleDigest` optional (1.0 bundles lack it). |
+| MINOR Biome `useTemplate` info | Fixed; `biome check` reports nothing. |
+| MINOR imports and `project add` unlocked/uncommitted | Fixed: shared lock + `commitStore`. Test: `git status` clean after an import. |
+| MINOR synced `[projects] path` | Documented in SECURITY.md (impact limited to the two personal file names, tracked files refused, doctor lists paths). Machine-local paths are an M3 design question. |
+| MINOR export into an existing file | Fixed: "is not a directory". Test. |
+
+Outside the review: uncommitted Phase 3 work (files dated 2026-11-29, author unknown) was found in the tree on 2026-12-01 and stashed on Max's instruction (`git stash list`: "phase-3 WIP found 2026-12-01"). It will be restored and reviewed at the start of Phase 3.
 
 ## Summary
 

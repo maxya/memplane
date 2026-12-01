@@ -193,9 +193,7 @@ project
     if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
     const r = projectAdd(ctx, slug, path ?? process.cwd());
     console.log(`Added project:${r.slug} -> ${r.path}${r.remote ? ` (${r.remote})` : " (no git remote)"}`);
-    console.log(
-      "Facts with scope project:" + r.slug + " now go to that project's personal files (e.g. CLAUDE.local.md).",
-    );
+    console.log(`Facts with scope project:${r.slug} now go to that project's personal files (e.g. CLAUDE.local.md).`);
   });
 project
   .command("list", { isDefault: true })
@@ -232,7 +230,7 @@ program
       if (!file) return fail("Give the .mem bundle directory: memplane import mem <dir>");
       const r = importMem(ctx, loadConfig(paths(ctx).config, ctx.home), file);
       console.log(
-        `Verified ${file}. ${r.episodes} memories: ${r.accepted} added (or already known), ${r.quarantined} sent to the inbox; ${r.forgetRequests} forget request(s) for you to confirm in the inbox.`,
+        `Verified ${file}. ${r.episodes} memories: ${r.accepted} added (or already known), ${r.quarantined} sent to the inbox, ${r.tombstoned} already forgotten (skipped); ${r.forgetRequests} forget request(s) for you to confirm in the inbox.`,
       );
       if (r.skippedKinds.length)
         console.log(`Not imported (memplane keeps only episodes): ${r.skippedKinds.join(", ")}.`);
@@ -244,7 +242,7 @@ program
     console.log(
       o.dryRun
         ? `Found ${r.found} memories (dry run, nothing written).`
-        : `Found ${r.found} memories: ${r.accepted} added (or already known), ${r.quarantined} sent to the inbox.`,
+        : `Found ${r.found} memories: ${r.accepted} added (or already known), ${r.quarantined} sent to the inbox, ${r.tombstoned} already forgotten (skipped).`,
     );
     if (!o.dryRun) console.log("Run `memplane sync` to project them into your agents.");
   });
