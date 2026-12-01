@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { loadConfig } from "./config.js";
 import { type Ctx, paths } from "./paths.js";
@@ -78,12 +78,27 @@ export type GuardResult = { ok: true; note?: string } | { ok: false; reason: str
  * refused. An untracked file that is not ignored gets a `/<path>` line in the repository's local
  * `.git/info/exclude` (never `.gitignore`, which is shared). With `dryRun`, nothing is written.
  */
-export function guardProjectFile(file: string, dryRun = false): GuardResult {
-  // The file (and its folders, e.g. .cursor/rules) may not exist yet: ask git from the nearest existing ancestor.
+export function guardProjectFile(file: string, dryRun = false, projectRoot?: string): GuardResult {
+  // The file (and its folders, e.g. .cursor/rules) may not exist yet: start from the nearest existing ancestor.
   let base = dirname(file);
   while (!existsSync(base) && dirname(base) !== base) base = dirname(base);
-  const top = run(base, ["rev-parse", "--show-toplevel"]);
+  // A symlinked folder (e.g. a committed `.cursor -> ../elsewhere`) would send the write outside the project, and
+  // past git's own checks. Containment is checked against the project root, with or without git.
+  const root = projectRoot && existsSync(projectRoot) ? projectRoot : base;
+  const realRoot = realpathSync(root);
+  const realBase = realpathSync(base);
+  if (realBase !== realRoot && !realBase.startsWith(realRoot + sep))
+    return { ok: false, reason: `${file} resolves outside its project (symlinked folder); memplane will not write it` };
+  const top = run(root, ["rev-parse", "--show-toplevel"]);
   if (!top) return { ok: true }; // not in a git repository
+  const realTop = realpathSync(top);
+  if (realBase !== realTop && !realBase.startsWith(realTop + sep))
+    return {
+      ok: false,
+      reason: `${file} resolves outside its repository (symlinked folder); memplane will not write it`,
+    };
+  if (existsSync(file) && lstatSync(file).isSymbolicLink())
+    return { ok: false, reason: `${file} is a symlink inside a project; memplane will not write through it` };
   const rel = relative(realpathSync(top), join(realpathSync(base), relative(base, file)))
     .split(sep)
     .join("/");
@@ -92,7 +107,10 @@ export function guardProjectFile(file: string, dryRun = false): GuardResult {
       ok: false,
       reason: `${file} is tracked by git; memplane will not write personal memory into a committed file`,
     };
-  if (run(top, ["check-ignore", "-q", "--", rel]) !== null) return { ok: true };
+  const ignored = spawnSync("git", ["-C", top, "check-ignore", "-q", "--", rel], { stdio: "ignore" }).status;
+  if (ignored === 0) return { ok: true };
+  if (ignored !== 1)
+    return { ok: false, reason: `git cannot check ${file} (check-ignore exit ${ignored}); not writing it` };
   if (dryRun) return { ok: true, note: `would add /${rel} to .git/info/exclude` };
   const excl = run(top, ["rev-parse", "--git-path", "info/exclude"]);
   if (!excl) return { ok: false, reason: `cannot find .git/info/exclude for ${top}` };

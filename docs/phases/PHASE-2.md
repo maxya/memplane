@@ -71,6 +71,25 @@ not name it); whether Cursor User Rules can be read from disk.
 
 Outside the review: uncommitted Phase 3 work (files dated 2026-11-29, author unknown) was found in the tree on 2026-12-01 and stashed on Max's instruction (`git stash list`: "phase-3 WIP found 2026-12-01"). It will be restored and reviewed at the start of Phase 3.
 
+### Round 2 (`.review/phase-2-round-2.md`): PASS, 4 MINOR (notes).
+
+| Finding | Response |
+| --- | --- |
+| MINOR a committed symlinked folder bypasses the git guard | Fixed after the review: the guard is anchored on the project root and refuses any project file whose real folder is outside the project or repository, or that is itself a symlink; `check-ignore` errors refuse instead of continuing. Test with a committed `.cursor -> ../outside`. |
+| MINOR exclude-file concurrency | No change: every write runs under the store lock (reviewer found nothing wrong). |
+| MINOR tombstone match is on cleaned text, not case/punctuation | Accepted as designed (same as harvest); noted in SPEC §5. |
+| MINOR Windows paths | Already documented: the windows-latest run is pending a push (BLOCKED.md). |
+
 ## Summary
 
-(filled in at close)
+Released as **v0.2.0** (local tag; not published).
+
+- **Done (7):** Gemini CLI, OpenCode, ChatGPT import, inbox TUI, `.mem` export/import (L0), project scopes,
+  Cursor rules (project-level). Formats from official docs; Gemini/OpenCode/Cursor fixtures SYNTHETIC.
+- **Blocked:** real Gemini/OpenCode/Cursor files and a real ChatGPT export (BLOCKED.md).
+- **Deferred:** `.mem` L1 (foreign kinds are not kept); Claude auto memory `project` notes (in the Phase 3 stash).
+- **Review:** 2 rounds. Round 1 BLOCKING (2 MAJOR, 5 MINOR; one MAJOR was already fixed in Max's commit
+  `67d0ec4`); round 2 PASS (1 MINOR fixed after, 3 notes).
+- **Also:** test temp dirs are cleaned up (they had exhausted /tmp's inodes); history rewritten on Max's request
+  to drop Co-Authored-By trailers; uncommitted Phase 3 work stashed for review in Phase 3.
+- **Tests:** 85 -> 169 (168 pass, 1 skipped: filter-repo).

@@ -69,7 +69,7 @@ export function doctor(ctx: Ctx): Check[] {
       const t = targetConfig(cfg, a.name);
       if (!t.enabled || !a.detect(ctx.home, t)) continue;
       for (const f of a.projectFiles?.(p.path, t) ?? []) {
-        const g = guardProjectFile(f.path, true);
+        const g = guardProjectFile(f.path, true, p.path);
         checks.push(
           g.ok
             ? { ok: true, label: `${a.name}: project ${slug} -> ${f.path}`, detail: g.note }

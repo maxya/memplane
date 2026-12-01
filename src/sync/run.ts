@@ -109,7 +109,7 @@ export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = 
           const key = `${adapter.name}:${file.path}`;
           const prev = reports.get(key);
           if (file.project) {
-            const g = guardProjectFile(file.path, opts.dryRun);
+            const g = guardProjectFile(file.path, opts.dryRun, file.project);
             if (!g.ok) {
               reports.set(key, { ...(prev ?? blank(adapter.name, file.path)), skipped: g.reason });
               continue;

@@ -83,8 +83,9 @@ Implementations MUST NOT project `external` facts or let configuration auto-acce
 
 ## 5. Tombstones
 
-`{"id":"m01...","hash":"9f2c...","at":"..."}` per line. An implementation MUST NOT harvest an entry
-whose hash matches a tombstone, and SHOULD remove such entries from agent files on the next sync.
+`{"id":"m01...","hash":"9f2c...","at":"..."}` per line. An implementation MUST NOT harvest or import an entry
+whose hash matches a tombstone, and SHOULD remove such entries from agent files on the next sync. The match is
+on the hash of the whitespace-cleaned text, so a reworded text (other case or punctuation) is a new fact.
 
 ## 6. Projection rules
 

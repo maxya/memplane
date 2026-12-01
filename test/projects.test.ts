@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { doctor } from "../src/doctor.js";
 import { paths } from "../src/paths.js";
-import { normalizeRemote, projectAdd, scopeForDir } from "../src/projects.js";
+import { guardProjectFile, normalizeRemote, projectAdd, scopeForDir } from "../src/projects.js";
 import { addFact, init, listInbox, loadCandidates, resolveInbox } from "../src/store.js";
 import { runSync } from "../src/sync/run.js";
 import { fakeHome, files } from "./helpers.js";
@@ -153,5 +153,20 @@ describe("project scopes", () => {
     const cfg = loadConfig(paths(ctx).config, ctx.home);
     expect(cfg.projects["my.app"]).toEqual({ path: repo, remote: undefined });
     expect(scopeForDir(ctx, repo)).toBe("project:my.app");
+  });
+});
+
+describe("git guard and symlinks", () => {
+  it.skipIf(process.platform === "win32")("refuses a project file reached through a committed symlinked folder", () => {
+    const { ctx, repo } = withProject();
+    const outside = join(ctx.home, "outside");
+    mkdirSync(join(outside, "rules"), { recursive: true });
+    symlinkSync(outside, join(repo, ".cursor"));
+    g(repo, "add", ".cursor");
+    g(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "symlink");
+    const file = join(repo, ".cursor", "rules", "memplane.mdc");
+    const r = guardProjectFile(file, false, repo);
+    expect(r.ok).toBe(false);
+    expect(read(join(repo, ".git", "info", "exclude"))).not.toContain("memplane.mdc");
   });
 });
