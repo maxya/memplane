@@ -1,8 +1,8 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { type Config, DEFAULT_CONFIG_TOML } from "./config.js";
 import type { Candidate } from "./core/compile.js";
-import { type Fact, newFactId, parseFacts, renderFact } from "./core/fact.js";
+import { type Fact, factBody, newFactId, parseFacts, renderFact } from "./core/fact.js";
 import {
   appendEvent,
   type FactState,
@@ -18,6 +18,7 @@ import { findSecrets, redact } from "./core/secrets.js";
 import { type Ctx, paths } from "./paths.js";
 import { sha } from "./sync/fsutil.js";
 import { commit, git } from "./sync/git.js";
+import { withLock } from "./sync/lock.js";
 
 const now = () => new Date().toISOString();
 
@@ -43,11 +44,24 @@ export const isInitialized = (ctx: Ctx) => existsSync(paths(ctx).config);
 /** Create the store: a private git repo with the spec layout. Safe to run twice. */
 export function init(ctx: Ctx): { created: boolean } {
   const p = paths(ctx);
+  if (!isInitialized(ctx) && existsSync(ctx.store) && readdirSync(ctx.store).length)
+    throw new Error("Choose an empty directory for a new memplane store.");
+  refuseLink(p.meta);
+  mkdirSync(p.meta, { recursive: true, mode: 0o700 });
+  return withLock(p.lock, () => initializeStore(ctx));
+}
+
+function initializeStore(ctx: Ctx) {
+  const p = paths(ctx);
   const created = !isInitialized(ctx);
-  for (const d of [ctx.store, p.facts, dirname(p.inbox), p.meta, p.state]) mkdirSync(d, { recursive: true });
+  for (const d of [p.facts, dirname(p.inbox), p.state]) {
+    refuseLink(d);
+    mkdirSync(d, { recursive: true, mode: 0o700 });
+  }
   chmodSync(ctx.store, 0o700);
   const writeIfMissing = (path: string, content: string) => {
-    if (!existsSync(path)) writeFileSync(path, content, { mode: 0o600 });
+    refuseLink(path);
+    if (!existsSync(path)) writeFileSync(path, content, { mode: 0o600, flag: "wx" });
   };
   writeIfMissing(p.config, DEFAULT_CONFIG_TOML);
   writeIfMissing(join(ctx.store, ".gitignore"), GITIGNORE);
@@ -60,10 +74,16 @@ export function init(ctx: Ctx): { created: boolean } {
   return { created };
 }
 
+function refuseLink(path: string) {
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())
+    throw new Error(`Refusing symlink in store: ${path}`);
+}
+
 function walk(dir: string): string[] {
+  refuseLink(dir);
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
-    d.isDirectory() ? walk(join(dir, d.name)) : d.name.endsWith(".md") ? [join(dir, d.name)] : [],
+    d.isDirectory() ? walk(join(dir, d.name)) : d.isFile() && d.name.endsWith(".md") ? [join(dir, d.name)] : [],
   );
 }
 
@@ -146,7 +166,7 @@ export function addFact(ctx: Ctx, text: string, o: AddOptions): string {
 
 /** Like addFact, and says whether a new fact was created. */
 export function addFactEx(ctx: Ctx, text: string, o: AddOptions): { id: string; created: boolean } {
-  const t = clean(text);
+  const { text: t, tags } = factBody(clean(text));
   if (!t) throw new Error("A fact cannot be empty.");
   const existing = loadCandidates(ctx).candidates.find((c) => !c.state.forgotten && clean(c.text) === t);
   if (existing) return { id: existing.id, created: false };
@@ -158,10 +178,15 @@ export function addFactEx(ctx: Ctx, text: string, o: AddOptions): { id: string; 
   const factsRoot = resolve(paths(ctx).facts);
   const abs = resolve(factsRoot, rel);
   if (!abs.startsWith(factsRoot + sep)) throw new Error(`Invalid fact file "${rel}": must stay inside facts/.`);
+  for (let p = abs; p !== factsRoot; p = dirname(p)) refuseLink(p);
+  if (!abs.endsWith(".md") || /[\r\n]/.test(rel) || abs.endsWith(`${sep}.md`))
+    throw new Error("Invalid fact file name.");
+  if (o.tags?.some((tag) => !/^[-\w]+$/.test(tag) || findSecrets(tag).length))
+    throw new Error("Invalid or sensitive fact tag.");
   mkdirSync(dirname(abs), { recursive: true });
   const title = rel.replace(/\.md$/, "").split("/").pop() ?? "Facts";
   const current = existsSync(abs) ? readFileSync(abs, "utf8") : `# ${title[0].toUpperCase()}${title.slice(1)}\n\n`;
-  const line = renderFact({ id, text: t, tags: o.tags ?? [] });
+  const line = renderFact({ id, text: t, tags: [...tags, ...(o.tags ?? [])] });
   writeFileSync(abs, `${current}${current.endsWith("\n") ? "" : "\n"}${line}\n`, { mode: 0o600 });
   appendEvent(paths(ctx).ledger, {
     v: 0,
@@ -189,13 +214,13 @@ export function updateFact(
   text: string,
   o: { by: string; via: string; trust?: Trust; source?: LedgerEvent["source"] },
 ): boolean {
-  const t = clean(text);
+  const { text: t, tags } = factBody(clean(text));
   const fact = loadFacts(ctx).find((f) => f.id === id);
   if (!fact || !t) return false;
   const abs = join(paths(ctx).facts, fact.file);
   const lines = readFileSync(abs, "utf8").split("\n");
   const cr = lines[fact.line - 1].endsWith("\r") ? "\r" : "";
-  lines[fact.line - 1] = `${renderFact({ id, text: t, tags: fact.tags })}${cr}`;
+  lines[fact.line - 1] = `${renderFact({ id, text: t, tags: [...new Set([...fact.tags, ...tags])] })}${cr}`;
   writeFileSync(abs, lines.join("\n"), { mode: 0o600 });
   appendEvent(paths(ctx).ledger, {
     v: 0,
@@ -219,6 +244,7 @@ export function proposeUpdate(
   text: string,
   o: { by: string; via: string; source?: LedgerEvent["source"] },
 ): { status: "accepted" | "quarantined" | "missing"; cid?: string; reasons: string[] } {
+  if (tombstoneHashes(ctx).has(sha(factBody(text).text))) return { status: "missing", reasons: ["tombstoned"] };
   const trust: Trust = "agent-inferred";
   const s = screenFor(ctx, text);
   if (decide(trust, s, cfg.policy) === "accept")
@@ -297,7 +323,10 @@ function parkedText(ctx: Ctx, cid: string): string | null {
 
 /** Policy screening, minus `secret:` findings for texts the user cleared with `--not-a-secret`. */
 function screenFor(ctx: Ctx, text: string) {
-  const s = screen(text);
+  const projected = factBody(text).text;
+  const reasonsAll = [...new Set([...screen(text).reasons, ...screen(projected).reasons])];
+  if (!projected) reasonsAll.push("empty-fact");
+  const s = { ok: reasonsAll.length === 0, reasons: reasonsAll };
   if (!secretAllowList(ctx).has(sha(text))) return s;
   const reasons = s.reasons.filter((r) => !r.startsWith("secret:"));
   return { ok: reasons.length === 0, reasons };
@@ -319,8 +348,6 @@ export function quarantineSecrets(ctx: Ctx): number {
     if (!hit) break;
     const abs = join(paths(ctx).facts, hit.file);
     const lines = readFileSync(abs, "utf8").split("\n");
-    lines.splice(hit.line - 1, 1);
-    writeFileSync(abs, lines.join("\n"), { mode: 0o600 });
     const state = fold(readLedger(paths(ctx).ledger)).get(hit.id);
     const by = state?.events[0]?.by ?? "user";
     const items = listInbox(ctx);
@@ -340,6 +367,8 @@ export function quarantineSecrets(ctx: Ctx): number {
     };
     park(ctx, item.cid, hit.text);
     saveInbox(ctx, [...items, item]);
+    lines.splice(hit.line - 1, 1);
+    writeFileSync(abs, lines.join("\n"), { mode: 0o600 });
     moved++;
   }
   const items = listInbox(ctx);
@@ -448,6 +477,7 @@ export function listInbox(ctx: Ctx): InboxItem[] {
 }
 
 function saveInbox(ctx: Ctx, items: InboxItem[]) {
+  mkdirSync(dirname(paths(ctx).inbox), { recursive: true, mode: 0o700 });
   writeFileSync(paths(ctx).inbox, items.map((i) => `${JSON.stringify(i)}\n`).join(""), { mode: 0o600 });
 }
 
@@ -465,7 +495,13 @@ function newCid(items: InboxItem[]): string {
 
 export function enqueue(ctx: Ctx, item: Omit<InboxItem, "cid" | "at">): InboxItem {
   const items = listInbox(ctx);
-  const dup = items.find((i) => i.kind === item.kind && i.text === item.text && i.id === item.id);
+  const dup = items.find(
+    (i) =>
+      i.kind === item.kind &&
+      i.id === item.id &&
+      (i.scope ?? "global") === (item.scope ?? "global") &&
+      (i.secret ? parkedText(ctx, i.cid) : i.text) === item.text,
+  );
   if (dup) return dup;
   const full: InboxItem = { ...item, cid: newCid(items), at: now() };
   if (full.text && !full.secret && looksSecret(ctx, full.text)) {
@@ -474,11 +510,6 @@ export function enqueue(ctx: Ctx, item: Omit<InboxItem, "cid" | "at">): InboxIte
     full.reasons = [...new Set([...full.reasons, ...secretReasons(full.text)])];
     full.text = redact(full.text);
     full.secret = true;
-    const same = items.find((i) => i.kind === full.kind && i.text === full.text && i.id === full.id);
-    if (same) {
-      unpark(ctx, full.cid);
-      return same;
-    }
   }
   saveInbox(ctx, [...items, full]);
   return full;
@@ -502,14 +533,10 @@ export function resolveInbox(
           "secrets, because they would spread to every agent and into git. Keep it in a password manager and run " +
           `'memplane inbox reject ${cid}'. If it is not a secret, run 'memplane inbox approve ${cid} --not-a-secret'.`,
       );
-    // The user says it is not a secret: allow this exact text (by hash) and approve the original.
-    writeFileSync(allowPath(ctx), `${JSON.stringify({ hash: sha(original), at: now() })}\n`, {
-      flag: "a",
-      mode: 0o600,
-    });
     item = { ...item, text: original };
   }
-  if (item.secret) unpark(ctx, cid);
+  if (approve && item.text && tombstoneHashes(ctx).has(sha(factBody(item.text).text)))
+    throw new Error("This memory was forgotten. Reject the stale inbox item.");
   if (approve && item.kind === "fact" && item.text)
     addFact(ctx, item.text, {
       trust: "user-confirmed",
@@ -522,12 +549,23 @@ export function resolveInbox(
       source: item.source,
     });
   if (approve && item.kind === "forget" && item.id) forget(ctx, item.id, "user");
-  if (approve && item.kind === "update" && item.id && item.text)
-    updateFact(ctx, item.id, item.text, { by: item.by, via: "inbox", trust: "user-confirmed", source: item.source });
+  if (approve && item.kind === "update" && item.id && item.text) {
+    if (
+      !updateFact(ctx, item.id, item.text, { by: item.by, via: "inbox", trust: "user-confirmed", source: item.source })
+    )
+      throw new Error("Cannot approve an update to a missing fact.");
+  }
+  if (approve && item.secret && item.text) {
+    writeFileSync(allowPath(ctx), `${JSON.stringify({ hash: sha(factBody(item.text).text), at: now() })}\n`, {
+      flag: "a",
+      mode: 0o600,
+    });
+  }
   saveInbox(
     ctx,
     items.filter((i) => i.cid !== cid),
   );
+  if (item.secret) unpark(ctx, cid);
   return item;
 }
 
@@ -554,7 +592,7 @@ export function propose(
   reasons: string[];
 } {
   // Forget is terminal (invariant 6): a forgotten text never comes back, through harvest, MCP or any import.
-  if (tombstoneHashes(ctx).has(sha(clean(text)))) return { status: "tombstoned", reasons: ["tombstoned"] };
+  if (tombstoneHashes(ctx).has(sha(factBody(text).text))) return { status: "tombstoned", reasons: ["tombstoned"] };
   const trust = o.trust ?? "agent-inferred";
   const s = screenFor(ctx, text);
   const file = harvestFile(o.by, o.role);

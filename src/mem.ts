@@ -14,6 +14,7 @@ import type { Config } from "./config.js";
 import { canonicalize, parseJson } from "./core/canonical.js";
 import { readLedger, type Trust } from "./core/ledger.js";
 import { isProfileFile } from "./core/roles.js";
+import { findSecrets } from "./core/secrets.js";
 import { type Ctx, paths } from "./paths.js";
 import { commitStore, enqueue, listInbox, loadCandidates, looksSecret, propose } from "./store.js";
 import { withLock } from "./sync/lock.js";
@@ -169,7 +170,7 @@ function verify(dir: string): { manifest: Record<string, unknown>; files: Map<st
     if (!existsSync(abs)) return bad(`missing file ${p}`);
     const st = lstatSync(abs);
     if (!st.isFile()) return bad(`${p} is not a regular file (symlinks are refused)`);
-    if (!realpathSync(abs).startsWith(root + sep)) return bad(`path escapes the bundle: ${p}`);
+    if (realpathSync(abs) !== abs) return bad(`path escapes the bundle: ${p}`);
     if (st.size > MAX_FILE_BYTES) return bad(`${p} is larger than ${MAX_FILE_BYTES} bytes`);
     return readFileSync(abs);
   };
@@ -188,14 +189,16 @@ function verify(dir: string): { manifest: Record<string, unknown>; files: Map<st
       !p ||
       isAbsolute(p) ||
       p.includes("\\") ||
-      p.split("/").some((s) => s === ".." || s === "")
+      p.split("/").some((s) => s === ".." || s === "." || s === "")
     )
       return bad(`unsafe path ${JSON.stringify(p)}`);
+    if (files.has(p)) return bad(`duplicate path ${p}`);
     const buf = readRegular(p);
     if (sha256(buf) !== f.sha256) return bad(`checksum mismatch for ${p}`);
-    if (typeof f.bytes === "number" && f.bytes !== buf.length) return bad(`size mismatch for ${p}`);
+    if (f.bytes !== buf.length) return bad(`size mismatch for ${p}`);
     files.set(p, buf.toString("utf8"));
   }
+  if (manifest.bundleDigest !== undefined && typeof manifest.bundleDigest !== "string") bad("invalid bundleDigest");
   const checksumsPath = join(root, "CHECKSUMS");
   if (existsSync(checksumsPath)) {
     const expected = [...(manifest.files as { path: string; sha256: string }[])]
@@ -231,11 +234,12 @@ const EXTERNAL_SOURCES = new Set([
   "doc",
   "file",
   "tool",
-  "tool_output",
+  "tooloutput",
   "email",
   "external",
 ]);
 const SCOPE_RE = /^(global|project:[\w.-]+|agent:[\w.-]+)$/;
+const sourceRef = (id: string) => (findSecrets(id).length ? `sha256:${sha256(id)}` : id);
 const MEMPLANE_ID = /^ep_(m[0-9a-z]{10,26})$/;
 const tagOf = (s: string) =>
   s
@@ -249,10 +253,11 @@ const tagOf = (s: string) =>
  * sources) and screened. A tombstone for a local fact becomes an inbox forget request (the user confirms, as with
  * MCP), and a tombstoned episode is never imported.
  */
-export function importMem(ctx: Ctx, cfg: Config, dir: string): ImportMemReport {
+export function importMem(ctx: Ctx, cfg: Config, dir: string, opts: { dryRun?: boolean } = {}): ImportMemReport {
+  if (opts.dryRun) return readBundle(ctx, cfg, dir, true);
   // Same lock as sync, watch and purge; the result is committed like any other store change.
   return withLock(paths(ctx).lock, () => {
-    const r = importMemLocked(ctx, cfg, dir);
+    const r = readBundle(ctx, cfg, dir, false);
     commitStore(
       ctx,
       `import: .mem (+${r.accepted}, ${r.quarantined} quarantined, ${r.forgetRequests} forget requests)`,
@@ -261,10 +266,11 @@ export function importMem(ctx: Ctx, cfg: Config, dir: string): ImportMemReport {
   });
 }
 
-function importMemLocked(ctx: Ctx, cfg: Config, dir: string): ImportMemReport {
+function readBundle(ctx: Ctx, cfg: Config, dir: string, dryRun: boolean): ImportMemReport {
   const { manifest, files } = verify(dir);
   const generator = typeof manifest.generator === "string" ? manifest.generator : "unknown";
-  const by = `agent:${tagOf(generator.split("/")[0]) || "unknown"}`;
+  const name = generator.split("/")[0];
+  const by = `agent:${findSecrets(name).length ? "unknown" : tagOf(name).slice(0, 64) || "unknown"}`;
   const report: ImportMemReport = {
     episodes: 0,
     accepted: 0,
@@ -278,16 +284,19 @@ function importMemLocked(ctx: Ctx, cfg: Config, dir: string): ImportMemReport {
     if (m && m[1] !== "episode") report.skippedKinds.push(m[1]);
   }
 
+  // Parse all records before mutating the inbox, even when a later episode is malformed.
+  const episodes = records(files.get("items/episode.jsonl"));
   // 1. Tombstones first.
   const tombstoned = new Set<string>();
   for (const t of records(files.get("audit/tombstones.jsonl")))
-    if (typeof t.targetID === "string" && (t.op === "delete" || t.op === "redact")) tombstoned.add(t.targetID);
-  if (tombstoned.size) {
+    if (t.targetKind === "episode" && typeof t.targetID === "string" && (t.op === "delete" || t.op === "redact"))
+      tombstoned.add(t.targetID);
+  if (!dryRun && tombstoned.size) {
     const refs = new Map<string, string>(); // source ref (foreign episode id) -> local fact id
     for (const e of readLedger(paths(ctx).ledger)) if (e.op === "add" && e.source?.ref) refs.set(e.source.ref, e.id);
     for (const c of loadCandidates(ctx).candidates) {
       if (c.state.forgotten) continue;
-      const hit = tombstoned.has(`ep_${c.id}`) || [...tombstoned].some((t) => refs.get(t) === c.id);
+      const hit = tombstoned.has(`ep_${c.id}`) || [...tombstoned].some((t) => refs.get(sourceRef(t)) === c.id);
       if (!hit) continue;
       const n = listInbox(ctx).length;
       enqueue(ctx, { kind: "forget", id: c.id, by, via: "import", reasons: ["bundle tombstone"] });
@@ -296,12 +305,13 @@ function importMemLocked(ctx: Ctx, cfg: Config, dir: string): ImportMemReport {
   }
 
   // 2. Episodes, skipping anything tombstoned or deleted.
-  for (const e of records(files.get("items/episode.jsonl"))) {
+  for (const e of episodes) {
     const id = typeof e.id === "string" ? e.id : "";
     if (!id || tombstoned.has(id) || e.deletedAt) continue;
     const text = [e.details, e.summary].find((x): x is string => typeof x === "string" && x.trim() !== "");
     if (!text) continue;
     report.episodes++;
+    if (dryRun) continue;
     const meta = (e.metadata && typeof e.metadata === "object" ? e.metadata : {}) as Record<string, unknown>;
     const scope =
       typeof meta["memplane.scope"] === "string" && SCOPE_RE.test(meta["memplane.scope"])
@@ -311,15 +321,22 @@ function importMemLocked(ctx: Ctx, cfg: Config, dir: string): ImportMemReport {
     const res = propose(ctx, cfg, text, {
       by,
       via: "import",
-      trust: EXTERNAL_SOURCES.has(String(e.sourceType ?? "").toLowerCase()) ? "external" : "agent-inferred",
+      trust: EXTERNAL_SOURCES.has(
+        String(e.sourceType ?? "")
+          .trim()
+          .toLowerCase()
+          .replace(/[ _-]+/g, ""),
+      )
+        ? "external"
+        : "agent-inferred",
       role: isProfileFile(file) ? "profile" : "memory",
       tags: (Array.isArray(e.categories) ? e.categories : [])
-        .filter((x): x is string => typeof x === "string")
+        .filter((x): x is string => typeof x === "string" && !findSecrets(x).length)
         .map(tagOf)
-        .filter(Boolean),
+        .filter((tag) => tag && !findSecrets(tag).length),
       scope,
       id: MEMPLANE_ID.exec(id)?.[1],
-      source: { kind: "import", path: dir, ref: id },
+      source: { kind: "import", path: dir, ref: sourceRef(id) },
     });
     if (res.status === "accepted") report.accepted++;
     else if (res.status === "tombstoned") report.tombstoned++;

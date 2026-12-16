@@ -21,9 +21,16 @@ export class FactIndex {
     this.db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS facts USING fts5(id UNINDEXED, text, tags, scope UNINDEXED)");
   }
   rebuild(rows: IndexRow[]): void {
-    this.db.exec("DELETE FROM facts");
-    const ins = this.db.prepare("INSERT INTO facts (id, text, tags, scope) VALUES (?, ?, ?, ?)");
-    for (const r of rows) ins.run(r.id, r.text, r.tags.join(" "), r.scope);
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.exec("DELETE FROM facts");
+      const ins = this.db.prepare("INSERT INTO facts (id, text, tags, scope) VALUES (?, ?, ?, ?)");
+      for (const r of rows) ins.run(r.id, r.text, r.tags.join(" "), r.scope);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
   }
   search(query: string, limit = 10): { id: string; text: string; scope: string }[] {
     // Quote each term so user input can't inject FTS5 syntax.

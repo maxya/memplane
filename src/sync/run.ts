@@ -5,6 +5,7 @@ import type { SourceFile } from "../adapters/sources.js";
 import type { Adapter, Role, TargetConfig, TargetFile } from "../adapters/types.js";
 import { type Config, loadConfig, targetConfig } from "../config.js";
 import type { Candidate } from "../core/compile.js";
+import { factBody } from "../core/fact.js";
 import { appendEvent } from "../core/ledger.js";
 import { isProfileFile } from "../core/roles.js";
 import { type Ctx, paths } from "../paths.js";
@@ -23,6 +24,7 @@ import {
 } from "../store.js";
 import { emptyFileState, type FileState, syncFile } from "./engine.js";
 import { ConflictError, sha } from "./fsutil.js";
+import { assertStoreRoot } from "./git.js";
 import { withLock } from "./lock.js";
 
 export interface TargetReport {
@@ -59,13 +61,18 @@ const readState = (path: string): Record<string, FileState> =>
  */
 export function runSync(ctx: Ctx, opts: { dryRun?: boolean; only?: string[] } = {}): SyncReport {
   if (!isInitialized(ctx)) throw new Error("No memplane store found. Run `memplane init` first.");
+  for (const name of opts.only ?? []) {
+    if (!ADAPTERS.some((a) => a.name === name))
+      throw new Error(`Unknown target "${name}". Choose from ${ADAPTERS.map((a) => a.name).join(", ")}.`);
+  }
   const p = paths(ctx);
   return withLock(p.lock, () => {
+    const cfg = loadConfig(p.config, ctx.home);
     if (!opts.dryRun) {
+      assertStoreRoot(ctx.store);
       registerEdits(ctx);
       quarantineSecrets(ctx); // before projection: a secret never reaches an agent's file
     }
-    const cfg = loadConfig(p.config, ctx.home);
     const scopes = ["global", ...cfg.scopes];
     const reports = new Map<string, TargetReport>();
     const skippedTargets: SyncReport["skippedTargets"] = [];
@@ -259,7 +266,7 @@ function harvestSource(
   const seen = new Set(fs.seen);
   for (const entry of parsed.entries) {
     const h = sha(entry);
-    if (seen.has(h) || tomb.has(h)) continue;
+    if (seen.has(h) || tomb.has(sha(factBody(entry).text))) continue;
     seen.add(h);
     out.harvested++;
     if (dryRun) continue;

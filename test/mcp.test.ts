@@ -53,7 +53,7 @@ describe("MCP server (src/mcp/server.ts)", () => {
   it("supports memory_add (accepted + quarantined), memory_search (hiding secrets), memory_why, and memory_forget (inbox confirmation)", async () => {
     const ctx = fakeHome({ agents: ["claude-code"] });
     init(ctx);
-    addFact(ctx, `Secret key ${AWS}`, { trust: "user-stated", by: "user", via: "cli" });
+    const secretId = addFact(ctx, `Secret key ${AWS}`, { trust: "user-stated", by: "user", via: "cli" });
 
     const mcp = await connect(ctx, "claude-code");
     try {
@@ -77,6 +77,7 @@ describe("MCP server (src/mcp/server.ts)", () => {
       expect(hits.map((h) => h.id)).toEqual([factId]);
       const secretHits = (await mcp.callTool("memory_search", { query: "Secret" })) as unknown as { id: string }[];
       expect(secretHits).toEqual([]);
+      expect(JSON.stringify(await mcp.callTool("memory_why", { id: secretId }))).not.toContain(AWS);
 
       // 3. memory_why returns provenance for the added fact and error for unknown id.
       const whyHit = await mcp.callTool("memory_why", { id: factId });

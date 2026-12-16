@@ -5,12 +5,14 @@
 #        MEMPLANE="npx tsx src/cli.ts" demo/demo.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-read -r -a MP <<< "${MEMPLANE:-node $(pwd)/dist/cli.js}"
+MP=(node "$PWD/dist/cli.js")
+if [[ -n "${MEMPLANE:-}" ]]; then read -r -a MP <<< "$MEMPLANE"; fi
 mp() { "${MP[@]}" "$@"; }
 
 HOME="$(mktemp -d)"
 export HOME
-unset MEMPLANE_HOME CODEX_HOME HERMES_HOME
+unset MEMPLANE_HOME CODEX_HOME HERMES_HOME XDG_CONFIG_HOME
+trap 'rm -rf -- "$HOME"' EXIT
 mkdir -p "$HOME/.claude/projects/demo/memory" "$HOME/.codex" "$HOME/.hermes/memories" "$HOME/.openclaw/workspace"
 step() { printf '\n\033[1;36m# %s\033[0m\n' "$*"; }
 
@@ -28,7 +30,7 @@ metadata:
 
 - Uses pnpm, never npm
 MD
-mp sync | grep -E "harvested|updated" || true
+mp sync | grep -E "harvested|updated"
 
 step "Hermes knows it next session"
 cat "$HOME/.hermes/memories/USER.md"; echo

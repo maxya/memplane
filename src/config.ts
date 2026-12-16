@@ -19,7 +19,7 @@ export const DEFAULT_CONFIG_TOML = `# memplane configuration. See spec/SPEC.md.
 scopes = []
 
 # Projects: facts with scope project:<slug> go to that project's personal files (Claude Code CLAUDE.local.md,
-# Cursor .cursor/rules/memplane.mdc), never to user-level files. Add with: memplane project add <slug> [path]
+# Cursor .cursor/rules/memplane.mdc), also to user-level files if listed in scopes above. Add with: memplane project add <slug> [path]
 # [projects.myapi]
 # path = "~/code/myapi"
 # remote = "github.com/you/myapi"
@@ -42,7 +42,7 @@ share_of_budget = 1.0
 enabled = true
 share_of_budget = 0.5   # leave half of Hermes's memory for its own learning
 # path = "~/.hermes"    # defaults to $HERMES_HOME or ~/.hermes
-# On Windows use a TOML literal string (single quotes), e.g. path = 'C:Usersyou.hermes'
+# On Windows use a TOML literal string (single quotes), e.g. path = 'C:\\Users\\you\\.hermes'
 # max_chars overrides the limits Hermes sets in ~/.hermes/config.yaml (memory.*_char_limit)
 
 [targets.openclaw]

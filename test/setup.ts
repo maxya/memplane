@@ -8,6 +8,9 @@ import { afterAll } from "vitest";
 // Without this, each run left thousands of directories in /tmp and once exhausted the tmpfs inodes.
 const root = mkdtempSync(join(tmpdir(), "memplane-test-"));
 process.env.TMPDIR = root;
+process.env.TMP = root;
+process.env.TEMP = root;
+process.env.XDG_CONFIG_HOME = join(root, "config");
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 // Tests never read the real home directory, git config included: a global `commit.gpgsign` or identity on the

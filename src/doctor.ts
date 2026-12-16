@@ -14,11 +14,12 @@ export interface Check {
 
 export function doctor(ctx: Ctx): Check[] {
   const checks: Check[] = [];
-  const [major] = process.versions.node.split(".").map(Number);
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  const supported = major > 22 || (major === 22 && minor >= 13);
   checks.push({
-    ok: major >= 22,
+    ok: supported,
     label: `Node ${process.versions.node}`,
-    detail: major >= 22 ? undefined : "Node 22+ required",
+    detail: supported ? undefined : "Node 22.13+ required",
   });
 
   const gv = gitVersion();

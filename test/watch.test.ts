@@ -125,3 +125,20 @@ describe("memplane watch: project files", () => {
     }
   });
 });
+
+it("recovers when a config edit temporarily leaves invalid TOML", async () => {
+  const ctx = fakeHome({ agents: [] });
+  init(ctx);
+  const log: string[] = [];
+  const w = startWatch(ctx, { debounceMs: 30, intervalMs: 100, log: (s) => log.push(s) });
+  try {
+    await until(() => log.length > 0, 3000);
+    writeFileSync(paths(ctx).config, "[unfinished");
+    await until(() => log.some((l) => l.includes("error:")), 3000);
+    const n = log.length;
+    writeFileSync(paths(ctx).config, "scopes = []\n");
+    await until(() => log.slice(n).some((l) => l.includes("updated")), 3000);
+  } finally {
+    w.stop();
+  }
+});

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Adapter, TargetFile } from "../adapters/types.js";
 import { type Candidate, compile, cost } from "../core/compile.js";
+import { factBody } from "../core/fact.js";
 import { pairEdits } from "../core/pair.js";
 import { sha, writeAtomic } from "./fsutil.js";
 
@@ -64,7 +65,7 @@ export function syncFile(
       stillOurs.add(id);
       continue;
     }
-    if (forgetHashes.has(h)) {
+    if (forgetHashes.has(sha(factBody(e).text))) {
       forgotten.push(e);
       continue;
     }

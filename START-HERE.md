@@ -4,8 +4,8 @@
 
 ```bash
 cd memplane
-npm install          # Node 22+ and git 2.32+ required
-npm run check        # typecheck + lint + 16 tests, should be green
+npm ci               # Node 22.13+ and git 2.32+ required
+npm run check        # typecheck + lint + tests
 npm run build
 ```
 

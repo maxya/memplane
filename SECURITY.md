@@ -27,9 +27,9 @@ here than in any single agent. Memory and context poisoning is ASI06 in OWASP's 
 | An imported file (`.mem` bundle, ChatGPT list) carries poison or tries to raise trust | Imports never take trust or file paths from the file: memories are `agent-inferred` (`external` for web/document/tool sources) and screened. A `.mem` bundle is fully verified (paths inside the bundle, no symlinks, size bound, SHA-256, `CHECKSUMS`, `bundleDigest`) before anything is applied, and its tombstones only queue forget requests |
 | A forgotten memory comes back through an import | Every proposal (harvest, MCP, ChatGPT or `.mem` import) is checked against the tombstones first: a forgotten text is never added again |
 | A synced `memplane.toml` points `[projects.<slug>] path` somewhere else on another machine | memplane only ever writes `CLAUDE.local.md` or `.cursor/rules/memplane.mdc` there, refuses files git tracks, and `doctor` lists every project path; review the config you pull (M3 multi-machine sync) |
-| Personal memory leaks into a team repository | Project facts go only to personal files (`CLAUDE.local.md`, memplane's own Cursor rule). A file git tracks is refused; a new one is listed in the clone's local `.git/info/exclude` |
+| Personal memory leaks into a team repository | Project facts go only to personal files (`CLAUDE.local.md`, memplane's own Cursor rule). memplane refuses tracked files and project file symlinks. It checks that Git ignores new files after updating the local `.git/info/exclude` |
 | Tampering with the store on disk | File permissions; signed commits planned (v0.3); full history in git |
-| "Forget" is not really forgotten | Tombstones block re-harvest; `forget <id> --purge --yes` rewrites the store's history so the text is in no commit, then expires reflogs and prunes. Remotes and other clones keep the old history until force-pushed and re-cloned (memplane warns) |
+| "Forget" is not really forgotten | Tombstones block re-harvest; `forget <id> --purge --yes` rewrites the store's history so the text is in no commit, then expires reflogs and prunes. Purge stops before forgetting if HEAD is detached or annotated tags could retain old history. Remotes and other clones keep the old history until force-pushed and re-cloned (memplane warns) |
 
 ## Reporting a vulnerability
 

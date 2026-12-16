@@ -68,7 +68,10 @@ export function startWatch(ctx: Ctx, opts: WatchOptions = {}): Watcher {
 
   const current = () => {
     const m = new Map<string, number>();
-    for (const f of [...watchedFiles(), ...factFiles(p.facts)]) if (existsSync(f)) m.set(f, statSync(f).mtimeMs);
+    for (const f of [...watchedFiles(), ...factFiles(p.facts)]) {
+      const st = statSync(f, { throwIfNoEntry: false });
+      if (st) m.set(f, st.mtimeMs);
+    }
     return m;
   };
   let mtimes = new Map<string, number>();
@@ -85,7 +88,8 @@ export function startWatch(ctx: Ctx, opts: WatchOptions = {}): Watcher {
     }
     mtimes = next;
   };
-  const isOurs = (file: string) => existsSync(file) && mtimes.get(file) === statSync(file).mtimeMs;
+  const isOurs = (file: string) =>
+    mtimes.has(file) && mtimes.get(file) === statSync(file, { throwIfNoEntry: false })?.mtimeMs;
 
   let timer: NodeJS.Timeout | null = null;
   let running = false;
@@ -95,11 +99,12 @@ export function startWatch(ctx: Ctx, opts: WatchOptions = {}): Watcher {
     if (running) return schedule();
     running = true;
     const at = new Date().toISOString();
-    const before = current();
     const wrote = new Set<string>();
     try {
+      const before = current();
       const r = sync(ctx);
       for (const t of r.reports) if (t.changed && !t.source) wrote.add(t.file);
+      snapshot(before, wrote);
       log(`${at} sync: ${summary(r)}`);
     } catch (e) {
       const msg = (e as Error).message;
@@ -107,7 +112,6 @@ export function startWatch(ctx: Ctx, opts: WatchOptions = {}): Watcher {
         `${at} sync: ${/Another memplane sync is running/.test(msg) ? "skipped: another memplane sync is running" : `error: ${msg}`}`,
       );
     } finally {
-      snapshot(before, wrote);
       running = false;
     }
   };
@@ -135,6 +139,7 @@ export function startWatch(ctx: Ctx, opts: WatchOptions = {}): Watcher {
 
   const files = new Set(watchedFiles());
   for (const dir of new Set([...files].map(dirname))) watchDir(dir, false, (f) => files.has(f));
+  watchDir(ctx.store, false, (f) => f === p.config);
   watchDir(p.facts, true, (f) => f.endsWith(".md"));
 
   const interval = setInterval(tick, intervalMs);

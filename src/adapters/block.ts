@@ -18,12 +18,21 @@ export interface Split {
 }
 
 /**
- * The block is the first END marker and the last BEGIN marker before it. A BEGIN with no END after it (the
- * user deleted the end marker, or quotes the marker in prose) is user text and is never treated as ours.
+ * Only standalone marker lines delimit a block. Ignore orphan ends and quoted markers in prose or entries.
  */
 export function splitBlock(content: string): Split {
-  const e = content.indexOf(END);
-  const b = e === -1 ? -1 : content.lastIndexOf(BEGIN, e);
+  let b = -1;
+  let e = -1;
+  let offset = 0;
+  for (const raw of content.split("\n")) {
+    const line = raw.replace(/\r$/, "");
+    if (line === BEGIN) b = offset;
+    if (line === END && b !== -1) {
+      e = offset;
+      break;
+    }
+    offset += raw.length + 1;
+  }
   if (b === -1 || e === -1) return { before: content, inside: null, after: "" };
   const body = content.slice(b + BEGIN.length, e);
   const inside = body

@@ -41,20 +41,25 @@ everywhere when you change your mind.
 ## Quick start
 
 ```bash
-npx memplane init            # creates ~/.memplane (a private git repo)
-memplane doctor              # shows which agents were found
-memplane add --file preferences "Uses pnpm, never npm"
-memplane sync --dry-run      # preview
-memplane sync
+# From the checkout with Node 22.13+ and Git 2.32+
+npm ci
+npm run build
+node dist/cli.js init            # creates ~/.memplane (a private git repo)
+node dist/cli.js doctor          # shows which agents were found
+node dist/cli.js add --file preferences "Uses pnpm, never npm"
+node dist/cli.js sync --dry-run  # preview
+node dist/cli.js sync
 ```
 
-Or install the plugin (a skill plus the MCP server; Agent Plugins 1.0 and Claude Code formats) from
-[`plugin/`](plugin/README.md). In Claude Code, for one session: `claude --plugin-dir ./plugin`.
+Use an empty directory for a new store. Set `MEMPLANE_HOME` to choose a location.
+Both `import chatgpt` and `import mem` support `--dry-run` to count memories without writing.
+Use `list --all` to include forgotten IDs without their previous text.
 
-Add the MCP server to any client that supports MCP:
+The [plugin](plugin/README.md) uses the npm package, which is pending publication.
+To run the local MCP build, replace the example path with your checkout's absolute path.
 
 ```json
-{ "mcpServers": { "memplane": { "command": "npx", "args": ["memplane", "mcp", "--client", "claude-code"] } } }
+{ "mcpServers": { "memplane": { "command": "node", "args": ["/path/to/memplane/dist/cli.js", "mcp", "--client", "claude-code"] } } }
 ```
 
 ## How it differs

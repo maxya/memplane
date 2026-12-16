@@ -20,7 +20,8 @@ a compiler decides what goes where, and the MCP server reads a rebuildable index
 
 ## One sync (`src/sync/run.ts`)
 
-1. Take the lock (`.memplane/sync.lock`; a lock older than 10 minutes is treated as stale).
+1. Take `.memplane/sync.lock`. CLI, inbox and MCP writers share this lock. After ten minutes,
+   memplane checks the owner PID and keeps the lock if the process is still running.
 2. Register hand edits: facts typed into `facts/*.md` without a ledger entry get an `add` event
    (`user-stated`, `via: edit`); edited text gets an `update` event. Then the secret scan moves any fact or
    inbox item holding a key-shaped string out of git (see SECURITY.md).
@@ -42,8 +43,7 @@ a compiler decides what goes where, and the MCP server reads a rebuildable index
 
 ## Watch (`src/sync/watch.ts`)
 
-`memplane watch` syncs on change and on a timer. It watches the directories of every target and source file
-and `facts/` (directories, because files are replaced atomically), waits 2 s after the last change, and also
+`memplane watch` syncs on change and on a timer. It watches the directories of every target and source file, `memplane.toml` and `facts/` (directories, because files are replaced atomically), waits 2 s after the last change, and also
 syncs every 10 minutes. It takes the same lock as `memplane sync`: a busy lock skips that tick. After each
 sync it records the mtimes it left behind, so its own writes do not trigger another sync. One log line per sync.
 

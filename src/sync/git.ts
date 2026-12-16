@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 
 export const git = (repo: string, args: string[]) =>
   execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -11,10 +12,18 @@ const hasConfig = (repo: string, key: string) => {
   }
 };
 
+export function assertStoreRoot(repo: string) {
+  if (realpathSync(git(repo, ["rev-parse", "--show-toplevel"])) !== realpathSync(repo))
+    throw new Error("The store must have its own Git repository. Run memplane init.");
+}
+
 /** Commit everything with machine-readable trailers (git >= 2.32). No-op when clean. */
 export function commit(repo: string, subject: string, trailers: Record<string, string> = {}): string | null {
+  assertStoreRoot(repo);
+  if (git(repo, ["ls-files", "--cached", "--others", "--exclude-standard", "--", ".memplane/quarantine"]))
+    throw new Error("The secret quarantine must be untracked and ignored by Git before committing.");
   git(repo, ["add", "-A"]);
-  if (git(repo, ["status", "--porcelain"]) === "") return null;
+  if (git(repo, ["diff", "--cached", "--name-only"]) === "") return null;
   // Fall back to a local identity so a fresh machine without git config still commits.
   const identity = [
     ...(hasConfig(repo, "user.name") ? [] : ["-c", "user.name=memplane"]),

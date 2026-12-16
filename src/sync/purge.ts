@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { parseFacts } from "../core/fact.js";
 import { type Ctx, paths } from "../paths.js";
 import { commitStore, forget, loadFacts } from "../store.js";
-import { git } from "./git.js";
+import { assertStoreRoot, git } from "./git.js";
 import { withLock } from "./lock.js";
 
 /**
@@ -13,8 +13,8 @@ import { withLock } from "./lock.js";
  * commit. Destructive and irreversible: callers must pass `yes: true`.
  *
  * Default method ("builtin"): git plumbing only (ls-tree, cat-file, hash-object, mktree, commit-tree). It removes
- * exactly the lines that ARE this fact: Markdown fact lines with its id or exact text, and JSONL lines with a string
- * value equal to the text. Author, committer, dates and messages are kept. Signatures on rewritten commits are lost.
+ * exactly the lines that ARE this fact: Markdown fact lines with its id or exact text, and JSONL lines with a text
+ * field equal to the text. Author, committer, dates and messages are kept. Signatures on rewritten commits are lost.
  * Optional method ("filter-repo"): `git filter-repo --replace-text`, which replaces the text as a substring anywhere.
  */
 
@@ -74,8 +74,7 @@ function isFactLine(line: string, id: string, text: string): boolean {
   const t = line.trim();
   if (t.startsWith("{") && t.includes(JSON.stringify(text).slice(1, -1))) {
     try {
-      const strings = Object.values(JSON.parse(t) as Record<string, unknown>).filter((v) => typeof v === "string");
-      return strings.includes(text);
+      return (JSON.parse(t) as Record<string, unknown>).text === text;
     } catch {
       return false;
     }
@@ -189,12 +188,21 @@ export function purgeFact(ctx: Ctx, id: string, opts: PurgeOptions): PurgeResult
 }
 
 function purgeLocked(ctx: Ctx, id: string, opts: PurgeOptions): PurgeResult {
+  assertStoreRoot(ctx.store);
   const text = factText(ctx, id);
   if (text === null) throw new Error(`No fact ${id} in the store or its history.`);
   if (!opts.yes)
     throw new Error("--purge rewrites the store's git history and cannot be undone. Re-run with --yes to confirm.");
 
   const repo = ctx.store;
+  if (opts.useFilterRepo && !hasFilterRepo())
+    throw new Error("git filter-repo is not installed (https://github.com/newren/git-filter-repo).");
+  if (opts.useFilterRepo && text.includes("==>"))
+    throw new Error("Fact contains the filter-repo delimiter. Use the built-in purge.");
+  if (git(repo, ["rev-parse", "--is-inside-work-tree"]) !== "true" || !git(repo, ["branch", "--show-current"]))
+    throw new Error("Check out a store branch before purging.");
+  if (git(repo, ["for-each-ref", "--format=%(objecttype)", "refs/tags"]).split("\n").includes("tag"))
+    throw new Error("Cannot safely purge a store with annotated tags. Review those tags first.");
   const warnings: string[] = [];
   if (loadFacts(ctx).some((f) => f.id === id)) forget(ctx, id, "user");
   commitStore(ctx, `forget: ${id} (purge)`);
@@ -211,8 +219,6 @@ function purgeLocked(ctx: Ctx, id: string, opts: PurgeOptions): PurgeResult {
   let method: PurgeResult["method"] = "builtin";
   let commitsRewritten = 0;
   if (opts.useFilterRepo) {
-    if (!hasFilterRepo())
-      throw new Error("git filter-repo is not installed (https://github.com/newren/git-filter-repo).");
     filterRepoRewrite(repo, text);
     method = "filter-repo";
   } else commitsRewritten = builtinRewrite(repo, id, text);

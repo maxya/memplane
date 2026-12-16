@@ -19,7 +19,8 @@ npm run dev -- <cmd> # run the CLI from source, e.g. npm run dev -- doctor
 Try the CLI end to end without touching real agent files:
 
 ```bash
-export HOME=$(mktemp -d) && mkdir -p $HOME/.claude $HOME/.hermes/memories
+export HOME=$(mktemp -d) && mkdir -p "$HOME/.claude" "$HOME/.hermes/memories"
+unset MEMPLANE_HOME HERMES_HOME CODEX_HOME XDG_CONFIG_HOME
 npm run dev -- init && npm run dev -- add --file preferences "Uses pnpm" && npm run dev -- sync
 cat $HOME/.claude/CLAUDE.md $HOME/.hermes/memories/USER.md
 ```
@@ -60,7 +61,7 @@ cat $HOME/.claude/CLAUDE.md $HOME/.hermes/memories/USER.md
 
 ## Conventions
 
-- TypeScript strict, ESM, Node 22+. Imports use `.js` extensions. Named exports only.
+- TypeScript strict, ESM, Node 22.13+. Imports use `.js` extensions. Named exports only.
 - Keep `src/core/` pure and synchronous; I/O lives in `store.ts`, `sync/` and adapters.
 - New behavior starts with a failing test. Adapter changes need a golden-file fixture in `test/fixtures/<agent>/`.
 - Biome formats and lints (`npm run lint`, `npm run format`). Line width 120.

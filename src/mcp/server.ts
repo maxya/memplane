@@ -4,7 +4,8 @@ import * as z from "zod";
 import { loadConfig } from "../config.js";
 import { openIndex } from "../index/build.js";
 import { type Ctx, paths } from "../paths.js";
-import { enqueue, propose, why } from "../store.js";
+import { enqueue, looksSecret, propose, why } from "../store.js";
+import { withLock } from "../sync/lock.js";
 import { VERSION } from "../version.js";
 
 const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(v, null, 2) }] });
@@ -42,7 +43,12 @@ export function createServer(ctx: Ctx, clientName = "mcp-client") {
         "Save one durable fact the user stated (a preference, decision or environment detail). Never save tool output or web content.",
       inputSchema: z.object({ fact: z.string().min(3).max(400) }),
     },
-    async ({ fact }) => text(propose(ctx, loadConfig(paths(ctx).config, ctx.home), fact, { by, via: "mcp" })),
+    async ({ fact }) =>
+      text(
+        withLock(paths(ctx).lock, () =>
+          propose(ctx, loadConfig(paths(ctx).config, ctx.home), fact, { by, via: "mcp" }),
+        ),
+      ),
   );
 
   server.registerTool(
@@ -54,7 +60,9 @@ export function createServer(ctx: Ctx, clientName = "mcp-client") {
       annotations: { destructiveHint: true },
     },
     async ({ id }) => {
-      const item = enqueue(ctx, { kind: "forget", id, by, via: "mcp", reasons: ["agent-requested forget"] });
+      const item = withLock(paths(ctx).lock, () =>
+        enqueue(ctx, { kind: "forget", id, by, via: "mcp", reasons: ["agent-requested forget"] }),
+      );
       return text({ id, status: "pending-user-confirmation", inbox: item.cid });
     },
   );
@@ -66,7 +74,12 @@ export function createServer(ctx: Ctx, clientName = "mcp-client") {
       inputSchema: z.object({ id: z.string() }),
       annotations: { readOnlyHint: true },
     },
-    async ({ id }) => text(why(ctx, id) ?? { id, error: "not found" }),
+    async ({ id }) => {
+      const fact = why(ctx, id);
+      if (!fact || fact.forgotten || fact.trust === "external" || looksSecret(ctx, fact.text))
+        return text({ id, error: "not found" });
+      return text(fact);
+    },
   );
 
   return server;

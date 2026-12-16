@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -26,8 +26,8 @@ export function writeAtomic(path: string, content: string, expectedMtimeMs: numb
   const target = resolveTarget(path);
   mkdirSync(dirname(target), { recursive: true });
   const mode = existsSync(target) ? statSync(target).mode & 0o777 : 0o600;
-  const tmp = `${target}.memplane-${process.pid}.tmp`;
-  writeFileSync(tmp, content, { mode });
+  const tmp = `${target}.memplane-${randomInt(2 ** 46)}.tmp`;
+  writeFileSync(tmp, content, { mode, flag: "wx" });
   chmodSync(tmp, mode); // writeFileSync's mode is filtered by the umask
   const now = existsSync(target) ? statSync(target).mtimeMs : null;
   if (now !== expectedMtimeMs) {

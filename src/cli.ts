@@ -12,6 +12,7 @@ import { exportMem, importMem } from "./mem.js";
 import { defaultCtx, paths } from "./paths.js";
 import { projectAdd, scopeForDir } from "./projects.js";
 import { addFact, forget, init, isInitialized, listInbox, loadCandidates, resolveInbox, why } from "./store.js";
+import { withLock } from "./sync/lock.js";
 import { purgeFact } from "./sync/purge.js";
 import { runSync } from "./sync/run.js";
 import { startWatch } from "./sync/watch.js";
@@ -51,18 +52,20 @@ program
     if (!/^(global|project:[\w.-]+|agent:[\w.-]+)$/.test(o.scope)) return fail(`Invalid scope "${o.scope}".`);
     if (!["pin", "high", "normal", "low"].includes(o.priority))
       return fail(`Invalid priority "${o.priority}": use pin, high, normal or low.`);
-    const id = addFact(ctx, words.join(" "), {
-      trust: "user-stated",
-      by: "user",
-      via: "cli",
-      file: o.file.endsWith(".md") ? o.file : `${o.file}.md`,
-      scope: o.scope,
-      priority: o.priority,
-      tags: o.tags
-        ?.split(",")
-        .map((t) => t.trim())
-        .filter(Boolean),
-    });
+    const id = withLock(paths(ctx).lock, () =>
+      addFact(ctx, words.join(" "), {
+        trust: "user-stated",
+        by: "user",
+        via: "cli",
+        file: o.file.endsWith(".md") ? o.file : `${o.file}.md`,
+        scope: o.scope,
+        priority: o.priority,
+        tags: o.tags
+          ?.split(",")
+          .map((t) => t.trim())
+          .filter(Boolean),
+      }),
+    );
     console.log(id);
     if (findSecrets(words.join(" ")).length)
       console.error(
@@ -75,8 +78,10 @@ program
   .description("list facts")
   .option("--all", "include forgotten")
   .action((o: { all?: boolean }) => {
-    for (const c of loadCandidates(ctx).candidates) {
-      if (c.state.forgotten && !o.all) continue;
+    const { candidates, states } = loadCandidates(ctx);
+    if (o.all) for (const state of states.values()) if (state.forgotten) console.log(`${state.id}  [forgotten]`);
+    for (const c of candidates) {
+      if (c.state.forgotten) continue;
       console.log(
         `${c.id}  [${c.state.trust}${c.state.scope === "global" ? "" : `, ${c.state.scope}`}]  ${c.text}  (${c.file})`,
       );
@@ -125,7 +130,7 @@ program
       console.log("Run `memplane sync` to remove it from every agent.");
       return;
     }
-    const text = forget(ctx, id, "user");
+    const text = withLock(paths(ctx).lock, () => forget(ctx, id, "user"));
     if (text === null) return fail(`No fact ${id}`);
     console.log(`Forgot: ${text}\nRun \`memplane sync\` to remove it from every agent.`);
   });
@@ -171,7 +176,10 @@ program
   .action((o: { debounce: string; interval: string }) => {
     const debounceMs = Number(o.debounce) * 1000;
     const intervalMs = Number(o.interval) * 60_000;
-    if (!(debounceMs >= 0) || !(intervalMs > 0)) return fail("--debounce and --interval must be positive numbers");
+    if (!(debounceMs >= 0 && debounceMs <= 2147483647) || !(intervalMs >= 1 && intervalMs <= 2147483647))
+      return fail(
+        "Invalid watch timers. Use a nonnegative debounce and an interval of at least 1 ms, both below 2^31 ms.",
+      );
     if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
     const w = startWatch(ctx, { debounceMs, intervalMs });
     console.log(`Watching (debounce ${o.debounce}s, every ${o.interval} min). Ctrl-C to stop.`);
@@ -223,12 +231,13 @@ program
   )
   .argument("<format>", "chatgpt | mem")
   .argument("[file]", "chatgpt: file to read (stdin if omitted); mem: the bundle directory")
-  .option("-n, --dry-run", "chatgpt: show how many memories were found; write nothing")
+  .option("-n, --dry-run", "show how many memories were found; write nothing")
   .action((format: string, file: string | undefined, o: { dryRun?: boolean }) => {
     if (!isInitialized(ctx)) return fail("No memplane store found. Run `memplane init` first.");
     if (format === "mem") {
       if (!file) return fail("Give the .mem bundle directory: memplane import mem <dir>");
-      const r = importMem(ctx, loadConfig(paths(ctx).config, ctx.home), file);
+      const r = importMem(ctx, loadConfig(paths(ctx).config, ctx.home), file, o);
+      if (o.dryRun) return console.log(`Verified ${file}. Found ${r.episodes} memories (dry run, nothing written).`);
       console.log(
         `Verified ${file}. ${r.episodes} memories: ${r.accepted} added (or already known), ${r.quarantined} sent to the inbox, ${r.tombstoned} already forgotten (skipped); ${r.forgetRequests} forget request(s) for you to confirm in the inbox.`,
       );
@@ -269,12 +278,18 @@ inbox
   .argument("<cid>")
   .option("--not-a-secret", "approve an item the secret scan flagged, after you checked it holds no secret")
   .action((cid: string, o: { notASecret?: boolean }) =>
-    console.log(resolveInbox(ctx, cid, true, { notASecret: o.notASecret }) ? "Approved." : `No inbox item ${cid}`),
+    console.log(
+      withLock(paths(ctx).lock, () => resolveInbox(ctx, cid, true, { notASecret: o.notASecret }))
+        ? "Approved."
+        : `No inbox item ${cid}`,
+    ),
   );
 inbox
   .command("reject")
   .argument("<cid>")
-  .action((cid: string) => console.log(resolveInbox(ctx, cid, false) ? "Rejected." : `No inbox item ${cid}`));
+  .action((cid: string) =>
+    console.log(withLock(paths(ctx).lock, () => resolveInbox(ctx, cid, false)) ? "Rejected." : `No inbox item ${cid}`),
+  );
 
 program
   .command("doctor")

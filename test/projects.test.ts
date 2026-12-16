@@ -38,6 +38,7 @@ describe("git remotes", () => {
   it("normalizes the common URL shapes to host/owner/repo", () => {
     for (const u of [
       "git@github.com:sam/myapi.git",
+      "https://user:p@ss@github.com/sam/myapi.git?auth=example#fragment",
       "https://github.com/sam/myapi.git",
       "https://user:token@github.com/sam/myapi",
       "ssh://git@github.com/sam/myapi.git/",
@@ -54,6 +55,15 @@ describe("project scopes", () => {
     expect(cfg.projects.myapi).toEqual({ path: repo, remote: "github.com/sam/myapi" });
     expect(scopeForDir(ctx, join(repo, "src"))).toBe("project:myapi");
     expect(scopeForDir(ctx, ctx.home)).toBeNull();
+  });
+
+  it("uses the most specific project root and rejects duplicate roots", () => {
+    const { ctx, repo } = withProject();
+    const nested = join(repo, "src");
+    g(nested, "init", "-q");
+    projectAdd(ctx, "nested", nested);
+    expect(scopeForDir(ctx, nested)).toBe("project:nested");
+    expect(() => projectAdd(ctx, "duplicate", nested)).toThrow(/already registered/);
   });
 
   it("finds the project from a different clone of the same remote", () => {

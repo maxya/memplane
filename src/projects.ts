@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { loadConfig } from "./config.js";
 import { type Ctx, paths } from "./paths.js";
@@ -24,9 +24,9 @@ const run = (dir: string, args: string[]): string | null => {
 
 /** `git@github.com:o/r.git`, `https://u:t@github.com/o/r`, `ssh://git@github.com/o/r.git` -> `github.com/o/r`. */
 export function normalizeRemote(url: string): string {
-  let u = url.trim();
+  let u = url.trim().split(/[?#]/, 1)[0];
   u = u.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ""); // scheme
-  u = u.replace(/^[^@/]*@/, ""); // user[:token]@
+  u = u.replace(/^[^/]*@/, ""); // user[:token]@
   u = u.replace(/^([^/:]+):(?!\d+\/)/, "$1/"); // scp-like host:path
   u = u.replace(/^([^/:]+):\d+\//, "$1/"); // explicit port
   u = u.replace(/\/+$/, "").replace(/\.git$/, "");
@@ -42,9 +42,9 @@ export function gitRemote(dir: string): string | null {
 /** Add `[projects.<slug>]` to memplane.toml (appended; the rest of the file is left as the user wrote it). */
 export function projectAdd(ctx: Ctx, slug: string, dir: string): { slug: string; path: string; remote: string | null } {
   if (!SLUG_RE.test(slug)) throw new Error(`Invalid project slug "${slug}": use letters, digits, ".", "_" or "-".`);
-  const cfg = loadConfig(paths(ctx).config, ctx.home);
-  if (cfg.projects[slug]) throw new Error(`Project ${slug} already exists in memplane.toml.`);
+
   if (!existsSync(dir)) throw new Error(`${dir} does not exist.`);
+  if (!statSync(dir).isDirectory()) throw new Error(`${dir} is not a directory.`);
   const path = realpathSync(dir);
   const root = run(path, ["rev-parse", "--show-toplevel"]) ?? path;
   const remote = gitRemote(root);
@@ -52,6 +52,14 @@ export function projectAdd(ctx: Ctx, slug: string, dir: string): { slug: string;
   const lines = [`\n[projects.${key}]`, `path = ${JSON.stringify(root)}`]; // a JSON string is a valid TOML basic string
   if (remote) lines.push(`remote = ${JSON.stringify(remote)}`);
   withLock(paths(ctx).lock, () => {
+    const cfg = loadConfig(paths(ctx).config, ctx.home);
+    if (Object.hasOwn(cfg.projects, slug)) throw new Error(`Project ${slug} already exists in memplane.toml.`);
+    if (
+      Object.values(cfg.projects).some(
+        (p) => p.path && existsSync(p.path) && realpathSync(p.path) === realpathSync(root),
+      )
+    )
+      throw new Error(`Project path ${root} is already registered.`);
     appendFileSync(paths(ctx).config, `${lines.join("\n")}\n`, { mode: 0o600 });
     commitStore(ctx, `project: add ${slug}`);
   });
@@ -64,8 +72,13 @@ const inside = (child: string, parent: string) => child === parent || child.star
 export function scopeForDir(ctx: Ctx, dir: string): string | null {
   const cfg = loadConfig(paths(ctx).config, ctx.home);
   const real = existsSync(dir) ? realpathSync(dir) : resolve(dir);
-  for (const [slug, p] of Object.entries(cfg.projects))
-    if (p.path && existsSync(p.path) && inside(real, realpathSync(p.path))) return `project:${slug}`;
+  let best: { slug: string; path: string } | undefined;
+  for (const [slug, p] of Object.entries(cfg.projects)) {
+    if (!p.path || !existsSync(p.path)) continue;
+    const path = realpathSync(p.path);
+    if (inside(real, path) && (!best || path.length > best.path.length)) best = { slug, path };
+  }
+  if (best) return `project:${best.slug}`;
   const remote = gitRemote(real);
   if (remote) for (const [slug, p] of Object.entries(cfg.projects)) if (p.remote === remote) return `project:${slug}`;
   return null;
@@ -89,16 +102,23 @@ export function guardProjectFile(file: string, dryRun = false, projectRoot?: str
   const realBase = realpathSync(base);
   if (realBase !== realRoot && !realBase.startsWith(realRoot + sep))
     return { ok: false, reason: `${file} resolves outside its project (symlinked folder); memplane will not write it` };
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink())
+    return { ok: false, reason: `${file} is a symlink inside a project; memplane will not write through it` };
   const top = run(root, ["rev-parse", "--show-toplevel"]);
-  if (!top) return { ok: true }; // not in a git repository
+  if (!top) {
+    for (let dir = realRoot; ; dir = dirname(dir)) {
+      if (existsSync(join(dir, ".git")))
+        return { ok: false, reason: `Cannot verify Git tracking for ${file}; not writing it` };
+      if (dir === dirname(dir)) break;
+    }
+    return { ok: true }; // not in a git repository
+  }
   const realTop = realpathSync(top);
   if (realBase !== realTop && !realBase.startsWith(realTop + sep))
     return {
       ok: false,
       reason: `${file} resolves outside its repository (symlinked folder); memplane will not write it`,
     };
-  if (existsSync(file) && lstatSync(file).isSymbolicLink())
-    return { ok: false, reason: `${file} is a symlink inside a project; memplane will not write through it` };
   const rel = relative(realpathSync(top), join(realpathSync(base), relative(base, file)))
     .split(sep)
     .join("/");
@@ -107,7 +127,8 @@ export function guardProjectFile(file: string, dryRun = false, projectRoot?: str
       ok: false,
       reason: `${file} is tracked by git; memplane will not write personal memory into a committed file`,
     };
-  const ignored = spawnSync("git", ["-C", top, "check-ignore", "-q", "--", rel], { stdio: "ignore" }).status;
+  const checkIgnored = () => spawnSync("git", ["-C", top, "check-ignore", "-q", "--", rel], { stdio: "ignore" }).status;
+  const ignored = checkIgnored();
   if (ignored === 0) return { ok: true };
   if (ignored !== 1)
     return { ok: false, reason: `git cannot check ${file} (check-ignore exit ${ignored}); not writing it` };
@@ -117,6 +138,9 @@ export function guardProjectFile(file: string, dryRun = false, projectRoot?: str
   const exclude = isAbsolute(excl) ? excl : join(top, excl);
   mkdirSync(dirname(exclude), { recursive: true });
   const cur = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
-  appendFileSync(exclude, `${cur === "" || cur.endsWith("\n") ? "" : "\n"}/${rel}\n`);
+  if (!cur.split(/\r?\n/).includes(`/${rel}`))
+    appendFileSync(exclude, `${cur === "" || cur.endsWith("\n") ? "" : "\n"}/${rel}\n`);
+  if (checkIgnored() !== 0)
+    return { ok: false, reason: `Git still exposes ${file} after local exclusion; not writing it` };
   return { ok: true, note: `added /${rel} to .git/info/exclude` };
 }

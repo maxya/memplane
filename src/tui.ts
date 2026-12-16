@@ -1,7 +1,8 @@
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
-import type { Ctx } from "./paths.js";
+import { type Ctx, paths } from "./paths.js";
 import { type InboxItem, listInbox, resolveInbox } from "./store.js";
+import { withLock } from "./sync/lock.js";
 
 const describe = (i: InboxItem) =>
   i.kind === "fact" ? i.text : i.kind === "update" ? `update ${i.id} -> ${i.text}` : `forget ${i.id}`;
@@ -42,11 +43,12 @@ export async function runInboxTui(
         if (k === null || k === "q") return tally;
         try {
           if (k === "a" || (k === "n" && item.secret)) {
-            resolveInbox(ctx, item.cid, true, { notASecret: k === "n" });
-            tally.approved++;
+            if (withLock(paths(ctx).lock, () => resolveInbox(ctx, item.cid, true, { notASecret: k === "n" })))
+              tally.approved++;
+            else tally.skipped++;
           } else if (k === "r") {
-            resolveInbox(ctx, item.cid, false);
-            tally.rejected++;
+            if (withLock(paths(ctx).lock, () => resolveInbox(ctx, item.cid, false))) tally.rejected++;
+            else tally.skipped++;
           } else if (k === "s") tally.skipped++;
           else {
             out(`Unknown choice "${k}".\n`);

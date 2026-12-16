@@ -13,9 +13,9 @@ real install before v0.1 (see TASKS.md).
 | OpenClaw | Workspace `USER.md` and `MEMORY.md` | No hard cap; memplane defaults to 2,000 / 4,000 chars | Managed block in both | Edits inside our block; user bullets in `USER.md` / `MEMORY.md` outside the block (read-only). Daily notes are not harvested (running context, not durable facts) | Paths from docs; default workspace `~/.openclaw/workspace` |
 | Claude Code | `~/.claude/CLAUDE.md`, project `CLAUDE.md`, auto-memory `MEMORY.md` index (first 200 lines or 25 KB) | memplane defaults to 4,000 chars | Managed block in `~/.claude/CLAUDE.md` | Edits inside our block; auto memory topic files read-only (`user` type -> profile, `feedback`/untyped -> memory; `project`/`reference` and the `MEMORY.md` index skipped); `autoMemoryDirectory` from `~/.claude/settings.json` | Verified |
 | Codex | `$CODEX_HOME/AGENTS.override.md` if present, else `AGENTS.md`, then project files | 32 KiB total (`project_doc_max_bytes`); memplane defaults to 4,000 chars | Managed block in `$CODEX_HOME/AGENTS.md` | Edits inside our block; bullets in `memories/memory_summary.md`, `memories/MEMORY.md` and any `memories_v2/**/*.md`, read-only (contents TODO(verify)) | Verified; `doctor` warns if an override file hides AGENTS.md |
-
 | Gemini CLI | `~/.gemini/GEMINI.md` (global), project and just-in-time `GEMINI.md` files; `context.fileName` in `~/.gemini/settings.json` renames them | No documented cap; memplane defaults to 4,000 chars | Managed block in the global file (first `context.fileName`, if set; only a plain file name is accepted) | Edits inside our block; bullets under a `Gemini Added Memories` heading outside it (TODO(verify): heading) | Paths from docs; fixture SYNTHETIC |
 | OpenCode | `~/.config/opencode/AGENTS.md`, then project `AGENTS.md` files; **without the global file it reads `~/.claude/CLAUDE.md`** | No documented cap; memplane defaults to 4,000 chars | Managed block in `~/.config/opencode/AGENTS.md` **only if it exists** (or `create = true`); otherwise OpenCode already gets memplane's block through `~/.claude/CLAUDE.md`, and `doctor` says so | Edits inside our block | Paths from docs; `XDG_CONFIG_HOME` TODO(verify); fixture SYNTHETIC |
+| Cursor | Project rules `.cursor/rules/*.mdc` (frontmatter `description`, `globs`, `alwaysApply`); User Rules are stored in Cursor's settings, not a file | No documented cap; memplane defaults to 4,000 chars | Its own rule file `.cursor/rules/memplane.mdc` in each configured project (no user-level file exists) | Edits inside our block (project-scoped) | Format from docs; detection by `~/.cursor` and loading TODO(verify) |
 
 ## Project-level files
 
@@ -37,7 +37,7 @@ the repository's local `.git/info/exclude` (never `.gitignore`). Codex, Gemini C
 | Source | Command | Format | Trust |
 | --- | --- | --- | --- |
 | ChatGPT saved memories | `memplane import chatgpt [file]` (stdin if no file) | The memory-export text ChatGPT, Claude and Gemini produce for the standard export prompt (`[date] - memory`, in a code block; parser matches the Portable Memory reference fixture). OpenAI documents no export format: TODO(verify) with a real export | `agent-inferred`, `by: agent:chatgpt`, `via: import`, screened; a section heading becomes a tag |
-| Cursor | Project rules `.cursor/rules/*.mdc` (frontmatter `description`, `globs`, `alwaysApply`); User Rules are stored in Cursor's settings, not a file | No documented cap; memplane defaults to 4,000 chars | Its own rule file `.cursor/rules/memplane.mdc` in each configured project (no user-level file exists) | Edits inside our block (project-scoped) | Format from docs; detection by `~/.cursor` and loading TODO(verify) |
+| Portable Memory | `memplane import mem <dir>` | Verified .mem directory with episodes and tombstones | Screened as agent-inferred or external. Forget requests require inbox confirmation. |
 
 ## Read-only sources
 

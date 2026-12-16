@@ -200,6 +200,22 @@ describe(".mem import", () => {
     expect(importMem(ctx, cfgOf(ctx), dir).forgetRequests).toBe(1);
   });
 
+  it("parses every episode before queuing any forget requests", () => {
+    const ctx = fakeHome();
+    init(ctx);
+    const id = addFact(ctx, "Keep this", { trust: "user-stated", by: "user", via: "cli" });
+    const dir = tmp();
+    cpSync(join(FIX, "sample.mem"), dir, { recursive: true });
+    writeFileSync(
+      join(dir, "audit", "tombstones.jsonl"),
+      JSON.stringify({ op: "delete", targetKind: "episode", targetID: `ep_${id}` }),
+    );
+    writeFileSync(join(dir, "items", "episode.jsonl"), "{");
+    rehash(dir);
+    expect(() => importMem(ctx, cfgOf(ctx), dir)).toThrow();
+    expect(listInbox(ctx)).toEqual([]);
+  });
+
   it("never imports an episode the same bundle tombstones (no resurrection)", () => {
     const ctx = fakeHome({ agents: ["claude-code"] });
     init(ctx);
@@ -231,6 +247,15 @@ describe(".mem import", () => {
 
   it("rejects a tampered, escaping or symlinked bundle before changing anything", () => {
     const cases: [string, (dir: string) => void][] = [
+      [
+        "missing byte count",
+        (d) => {
+          const path = join(d, "manifest.json");
+          const manifest = JSON.parse(readFileSync(path, "utf8"));
+          delete manifest.files[0].bytes;
+          writeFileSync(path, JSON.stringify(manifest));
+        },
+      ],
       ["tampered", (d) => writeFileSync(join(d, "items", "episode.jsonl"), "{}\n", { flag: "a" })],
       [
         "tampered, same size",
@@ -370,4 +395,20 @@ describe("review phase 2 round 1", () => {
     importMem(ctx, cfgOf(ctx), join(FIX, "sample.mem"));
     expect(execFileSync("git", ["-C", ctx.store, "status", "--porcelain"], { encoding: "utf8" })).toBe("");
   });
+});
+
+it("keeps key-shaped import metadata out of committed files", () => {
+  const ctx = fakeHome();
+  init(ctx);
+  const dir = tmp();
+  cpSync(join(FIX, "sample.mem"), dir, { recursive: true });
+  const ep = join(dir, "items", "episode.jsonl");
+  writeFileSync(
+    ep,
+    readFileSync(ep, "utf8").replace("ep_0001", AWS).replace('"categories":[]', `"categories":["${AWS}"]`),
+  );
+  rehash(dir);
+  importMem(ctx, loadConfig(paths(ctx).config, ctx.home), dir);
+  expect(readFileSync(paths(ctx).ledger, "utf8")).not.toContain(AWS);
+  expect(loadCandidates(ctx).candidates.flatMap((c) => c.tags)).not.toContain(AWS.toLowerCase());
 });
