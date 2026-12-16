@@ -58,11 +58,7 @@ export function projectAdd(ctx: Ctx, slug: string, dir: string): { slug: string;
   withLock(paths(ctx).lock, () => {
     const cfg = loadConfig(paths(ctx).config, ctx.home);
     if (Object.hasOwn(cfg.projects, slug)) throw new Error(`Project ${slug} already exists in memplane.toml.`);
-    if (
-      Object.values(cfg.projects).some(
-        (p) => p.path && existsSync(p.path) && canonical(p.path) === root,
-      )
-    )
+    if (Object.values(cfg.projects).some((p) => p.path && existsSync(p.path) && canonical(p.path) === root))
       throw new Error(`Project path ${root} is already registered.`);
     appendFileSync(paths(ctx).config, `${lines.join("\n")}\n`, { mode: 0o600 });
     commitStore(ctx, `project: add ${slug}`);
