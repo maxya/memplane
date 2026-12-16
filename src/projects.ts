@@ -14,6 +14,9 @@ import { withLock } from "./sync/lock.js";
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 
+// Resolve aliases (including Windows 8.3 paths) before comparing Git and Node paths.
+const canonical = realpathSync.native;
+
 const run = (dir: string, args: string[]): string | null => {
   try {
     return execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -45,8 +48,9 @@ export function projectAdd(ctx: Ctx, slug: string, dir: string): { slug: string;
 
   if (!existsSync(dir)) throw new Error(`${dir} does not exist.`);
   if (!statSync(dir).isDirectory()) throw new Error(`${dir} is not a directory.`);
-  const path = realpathSync(dir);
-  const root = run(path, ["rev-parse", "--show-toplevel"]) ?? path;
+  const path = canonical(dir);
+  const gitRoot = run(path, ["rev-parse", "--show-toplevel"]);
+  const root = gitRoot ? canonical(gitRoot) : path;
   const remote = gitRemote(root);
   const key = slug.includes(".") ? JSON.stringify(slug) : slug;
   const lines = [`\n[projects.${key}]`, `path = ${JSON.stringify(root)}`]; // a JSON string is a valid TOML basic string
@@ -56,7 +60,7 @@ export function projectAdd(ctx: Ctx, slug: string, dir: string): { slug: string;
     if (Object.hasOwn(cfg.projects, slug)) throw new Error(`Project ${slug} already exists in memplane.toml.`);
     if (
       Object.values(cfg.projects).some(
-        (p) => p.path && existsSync(p.path) && realpathSync(p.path) === realpathSync(root),
+        (p) => p.path && existsSync(p.path) && canonical(p.path) === root,
       )
     )
       throw new Error(`Project path ${root} is already registered.`);
@@ -71,11 +75,11 @@ const inside = (child: string, parent: string) => child === parent || child.star
 /** The `project:<slug>` scope for a directory: by path first, then by the git remote of its repository. */
 export function scopeForDir(ctx: Ctx, dir: string): string | null {
   const cfg = loadConfig(paths(ctx).config, ctx.home);
-  const real = existsSync(dir) ? realpathSync(dir) : resolve(dir);
+  const real = existsSync(dir) ? canonical(dir) : resolve(dir);
   let best: { slug: string; path: string } | undefined;
   for (const [slug, p] of Object.entries(cfg.projects)) {
     if (!p.path || !existsSync(p.path)) continue;
-    const path = realpathSync(p.path);
+    const path = canonical(p.path);
     if (inside(real, path) && (!best || path.length > best.path.length)) best = { slug, path };
   }
   if (best) return `project:${best.slug}`;
@@ -98,8 +102,8 @@ export function guardProjectFile(file: string, dryRun = false, projectRoot?: str
   // A symlinked folder (e.g. a committed `.cursor -> ../elsewhere`) would send the write outside the project, and
   // past git's own checks. Containment is checked against the project root, with or without git.
   const root = projectRoot && existsSync(projectRoot) ? projectRoot : base;
-  const realRoot = realpathSync(root);
-  const realBase = realpathSync(base);
+  const realRoot = canonical(root);
+  const realBase = canonical(base);
   if (realBase !== realRoot && !realBase.startsWith(realRoot + sep))
     return { ok: false, reason: `${file} resolves outside its project (symlinked folder); memplane will not write it` };
   if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink())
@@ -113,13 +117,13 @@ export function guardProjectFile(file: string, dryRun = false, projectRoot?: str
     }
     return { ok: true }; // not in a git repository
   }
-  const realTop = realpathSync(top);
+  const realTop = canonical(top);
   if (realBase !== realTop && !realBase.startsWith(realTop + sep))
     return {
       ok: false,
       reason: `${file} resolves outside its repository (symlinked folder); memplane will not write it`,
     };
-  const rel = relative(realpathSync(top), join(realpathSync(base), relative(base, file)))
+  const rel = relative(realTop, join(realBase, relative(base, file)))
     .split(sep)
     .join("/");
   if (run(top, ["ls-files", "--error-unmatch", "--", rel]) !== null)

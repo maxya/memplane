@@ -32,7 +32,7 @@ function withProject() {
     via: "cli",
     scope: "project:myapi",
   });
-  return { ctx, repo, local: join(realpathSync(repo), "CLAUDE.local.md") };
+  return { ctx, repo, local: join(realpathSync.native(repo), "CLAUDE.local.md") };
 }
 
 describe("git remotes", () => {
@@ -53,7 +53,7 @@ describe("project scopes", () => {
   it("records the project's path and remote, and finds it from any directory inside it", () => {
     const { ctx, repo } = withProject();
     const cfg = loadConfig(paths(ctx).config, ctx.home);
-    expect(cfg.projects.myapi).toEqual({ path: realpathSync(repo), remote: "github.com/sam/myapi" });
+    expect(cfg.projects.myapi).toEqual({ path: realpathSync.native(repo), remote: "github.com/sam/myapi" });
     expect(scopeForDir(ctx, join(repo, "src"))).toBe("project:myapi");
     expect(scopeForDir(ctx, ctx.home)).toBeNull();
   });
@@ -162,7 +162,7 @@ describe("project scopes", () => {
     g(repo, "init", "-q");
     projectAdd(ctx, "my.app", repo);
     const cfg = loadConfig(paths(ctx).config, ctx.home);
-    expect(cfg.projects["my.app"]).toEqual({ path: realpathSync(repo), remote: undefined });
+    expect(cfg.projects["my.app"]).toEqual({ path: realpathSync.native(repo), remote: undefined });
     expect(scopeForDir(ctx, repo)).toBe("project:my.app");
   });
 });
