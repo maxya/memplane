@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
@@ -7,6 +7,7 @@ import { doctor } from "../src/doctor.js";
 import { paths } from "../src/paths.js";
 import { guardProjectFile, normalizeRemote, projectAdd, scopeForDir } from "../src/projects.js";
 import { addFact, init, listInbox, loadCandidates, resolveInbox } from "../src/store.js";
+import { assertStoreRoot } from "../src/sync/git.js";
 import { runSync } from "../src/sync/run.js";
 import { fakeHome, files } from "./helpers.js";
 
@@ -31,7 +32,7 @@ function withProject() {
     via: "cli",
     scope: "project:myapi",
   });
-  return { ctx, repo, local: join(repo, "CLAUDE.local.md") };
+  return { ctx, repo, local: join(realpathSync.native(repo), "CLAUDE.local.md") };
 }
 
 describe("git remotes", () => {
@@ -52,7 +53,7 @@ describe("project scopes", () => {
   it("records the project's path and remote, and finds it from any directory inside it", () => {
     const { ctx, repo } = withProject();
     const cfg = loadConfig(paths(ctx).config, ctx.home);
-    expect(cfg.projects.myapi).toEqual({ path: repo, remote: "github.com/sam/myapi" });
+    expect(cfg.projects.myapi).toEqual({ path: realpathSync.native(repo), remote: "github.com/sam/myapi" });
     expect(scopeForDir(ctx, join(repo, "src"))).toBe("project:myapi");
     expect(scopeForDir(ctx, ctx.home)).toBeNull();
   });
@@ -161,12 +162,18 @@ describe("project scopes", () => {
     g(repo, "init", "-q");
     projectAdd(ctx, "my.app", repo);
     const cfg = loadConfig(paths(ctx).config, ctx.home);
-    expect(cfg.projects["my.app"]).toEqual({ path: repo, remote: undefined });
+    expect(cfg.projects["my.app"]).toEqual({ path: realpathSync.native(repo), remote: undefined });
     expect(scopeForDir(ctx, repo)).toBe("project:my.app");
   });
 });
 
 describe("git guard and symlinks", () => {
+  it("accepts the Git root without accepting a nested directory", () => {
+    const { repo } = withProject();
+    expect(() => assertStoreRoot(repo)).not.toThrow();
+    expect(() => assertStoreRoot(join(repo, "src"))).toThrow(/must have its own Git repository/);
+  });
+
   it.skipIf(process.platform === "win32")("refuses a project file reached through a committed symlinked folder", () => {
     const { ctx, repo } = withProject();
     const outside = join(ctx.home, "outside");

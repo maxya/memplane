@@ -1,0 +1,6 @@
+# Biome expects LF for these tracked source and config files on every OS.
+*.ts text eol=lf
+*.json text eol=lf
+
+# Golden files and signed sample bundles must retain their exact committed bytes.
+test/fixtures/** -text !eol
