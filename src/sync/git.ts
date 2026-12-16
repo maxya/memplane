@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 
 export const git = (repo: string, args: string[]) =>
   execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -13,8 +13,17 @@ const hasConfig = (repo: string, key: string) => {
 };
 
 export function assertStoreRoot(repo: string) {
-  if (realpathSync(git(repo, ["rev-parse", "--show-toplevel"])) !== realpathSync(repo))
-    throw new Error("The store must have its own Git repository. Run memplane init.");
+  const top = realpathSync.native(git(repo, ["rev-parse", "--show-toplevel"]));
+  const root = realpathSync.native(repo);
+  if (top === root) return;
+  // Git and Node can spell the same Windows path differently. Compare filesystem identity,
+  // not lowercased names, so distinct case-sensitive directories still fail closed.
+  if (process.platform === "win32") {
+    const a = statSync(top, { bigint: true });
+    const b = statSync(root, { bigint: true });
+    if (a.ino !== 0n && a.ino === b.ino && a.dev === b.dev) return;
+  }
+  throw new Error("The store must have its own Git repository. Run memplane init.");
 }
 
 /** Commit everything with machine-readable trailers (git >= 2.32). No-op when clean. */
