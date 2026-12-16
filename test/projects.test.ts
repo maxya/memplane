@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
@@ -31,7 +31,7 @@ function withProject() {
     via: "cli",
     scope: "project:myapi",
   });
-  return { ctx, repo, local: join(repo, "CLAUDE.local.md") };
+  return { ctx, repo, local: join(realpathSync(repo), "CLAUDE.local.md") };
 }
 
 describe("git remotes", () => {
@@ -52,7 +52,7 @@ describe("project scopes", () => {
   it("records the project's path and remote, and finds it from any directory inside it", () => {
     const { ctx, repo } = withProject();
     const cfg = loadConfig(paths(ctx).config, ctx.home);
-    expect(cfg.projects.myapi).toEqual({ path: repo, remote: "github.com/sam/myapi" });
+    expect(cfg.projects.myapi).toEqual({ path: realpathSync(repo), remote: "github.com/sam/myapi" });
     expect(scopeForDir(ctx, join(repo, "src"))).toBe("project:myapi");
     expect(scopeForDir(ctx, ctx.home)).toBeNull();
   });
